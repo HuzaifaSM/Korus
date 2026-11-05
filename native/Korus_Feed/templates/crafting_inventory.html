@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Korus Feed - {{.Name}}'s Crafting Inventory</title>
+    {{template "styles"}}
+</head>
+<body>
+    <a class="back-link" href="/players/{{.SaveNum}}">&larr; Back to {{.Name}}</a>
+    <h1>Crafting Inventory</h1>
+    <p class="dim">{{.Name}} - {{len .CraftingInventory}} unique runes</p>
+
+    <button type="button" class="expand-all" onclick="
+        const list = document.querySelectorAll('.rune-list details');
+        const anyClosed = Array.from(list).some(d =&gt; !d.open);
+        list.forEach(d =&gt; d.open = anyClosed);
+    ">Expand/Collapse All</button>
+
+    <div class="rune-list">
+        {{range .CraftingInventory}}
+        <details>
+            <summary>{{.Name}} <span class="dim">x{{.Quantity}}</span></summary>
+            <div class="affix-detail">
+                {{.Description}}<br>
+                Entropy Added: {{.EntropyAdded}}
+                {{if .MinAffixLevel}}<br>Min Affix Level: {{.MinAffixLevel}}{{end}}
+                {{if .MinAffixTier}}<br>Min Affix Tier: {{.MinAffixTier}}{{end}}
+                {{if .MinItemLevel}}<br>Min Item Level: {{.MinItemLevel}}{{end}}
+                {{if .MaxTierDelta}}<br>Max Tier Delta: {{.MaxTierDelta}}{{end}}
+            </div>
+        </details>
+        {{else}}
+        <p class="dim">No runes collected.</p>
+        {{end}}
+    </div>
+</body>
+</html>

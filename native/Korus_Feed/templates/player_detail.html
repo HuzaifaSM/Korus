@@ -1,0 +1,125 @@
+{{define "stationInfo"}}
+<p class="section-heading">{{.Name}} - Level {{.Level}}</p>
+{{if .NextLevelBonus}}<p class="dim description-text">Next Level: {{.NextLevelBonus}}</p>{{end}}
+{{if .ResourcesNeeded}}
+<ul>
+    {{range $res, $amt := .ResourcesNeeded}}
+    <li>{{titleCase $res}}: {{$amt}}</li>
+    {{end}}
+</ul>
+{{end}}
+{{end}}
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Korus Feed - {{.Player.Name}}</title>
+    {{template "styles"}}
+</head>
+<body>
+    <a class="back-link" href="/players">&larr; Back to players</a>
+    <h1><span class="rarity-legendary">{{.Player.Name}}</span></h1>
+    <p>{{titleCase .Player.ClassName}}{{if .Player.Ascendancy}} - {{titleCase .Player.Ascendancy}}{{end}} - lvl {{.Player.Level}} / {{.Player.MaxLevel}}</p>
+    <p class="dim">XP: {{.Player.XP}} / {{.Player.XPToNextLevel}} | Gold: {{.Player.Gold}}</p>
+    {{if .Player.ClassDescription}}<p class="dim description-text">{{.Player.ClassDescription}}</p>{{end}}
+    {{if .Player.AscendancyDescription}}<p class="dim description-text">{{.Player.AscendancyDescription}}</p>{{end}}
+
+    <p>Health: {{.Player.Health}} / {{.Player.MaxHealth}} (Base: {{.Player.BaseHealth}}) | Stamina: {{.Player.Stamina}} / {{.Player.MaxStamina}} (Base: {{.Player.BaseMaxStamina}})</p>
+    <p>Damage: {{.Player.BaseDamage}}{{if .Player.DamageType}} {{titleCase .Player.DamageType}}{{end}} | Speed: {{.Player.BaseSpeed}}</p>
+
+    <details>
+        <summary>Character Stats</summary>
+        <p class="section-heading">Resistances</p>
+        <ul>
+            {{range $stat, $val := .Player.Stats.Resistances}}
+            {{if ne $val 0.0}}
+            <li>{{titleCase $stat}}: {{$val}} / {{index $.Player.Stats.Max_Resistances $stat}}</li>
+            {{end}}
+            {{end}}
+        </ul>
+        <p class="section-heading">Bonuses</p>
+        <ul>
+            {{range $stat, $val := .Player.Stats.Bonuses}}
+            {{if ne $val 0.0}}
+            <li>{{titleCase $stat}}: {{$val}}</li>
+            {{end}}
+            {{end}}
+        </ul>
+        <p class="section-heading">Permanent</p>
+        <ul>
+            {{range $stat, $val := .Player.Stats.Permanent}}
+            {{if ne $val 0.0}}
+            <li>{{titleCase $stat}}: {{$val}}</li>
+            {{end}}
+            {{end}}
+        </ul>
+    </details>
+
+    <details open>
+        <summary>Equipped</summary>
+        {{range $slot, $it := .Player.Equipped}}
+        <p class="section-heading">{{titleCase $slot}}</p>
+        {{template "itemCard" $it}}
+        {{else}}
+        <p class="dim">Nothing equipped.</p>
+        {{end}}
+    </details>
+
+    <details>
+        <summary>Equipment Storage ({{len .Player.EquipmentStorage}})</summary>
+        {{range .StoragePage}}
+        {{template "itemCard" .}}
+        {{else}}
+        <p class="dim">Storage is empty.</p>
+        {{end}}
+        {{if gt .StorageTotalPages 1}}
+        <div class="pagination">
+            {{if gt .StoragePageNum 1}}<a href="/players/{{.Player.SaveNum}}?page={{.StoragePrevPage}}">&larr; Prev</a>{{else}}<span class="dim">&larr; Prev</span>{{end}}
+            <span class="dim">Page {{.StoragePageNum}} / {{.StorageTotalPages}}</span>
+            {{if lt .StoragePageNum .StorageTotalPages}}<a href="/players/{{.Player.SaveNum}}?page={{.StorageNextPage}}">Next &rarr;</a>{{else}}<span class="dim">Next &rarr;</span>{{end}}
+        </div>
+        {{end}}
+    </details>
+
+    <details>
+        <summary>Crafting Inventory ({{len .Player.CraftingInventory}} runes)</summary>
+        <p class="dim"><a href="/players/{{.Player.SaveNum}}/crafting">View full crafting inventory &rarr;</a></p>
+    </details>
+
+    <details>
+        <summary>Inventory</summary>
+        <ul>
+            {{range $resource, $amount := .Player.Inventory}}
+            <li>{{titleCase $resource}}: {{$amount}}</li>
+            {{end}}
+        </ul>
+    </details>
+
+    <details>
+        <summary>Consumable</summary>
+        {{if .Player.Consumable.Name}}
+        <p>{{.Player.Consumable.Name}} - {{percent .Player.Consumable.HealPercent}}% Heal</p>
+        {{else}}
+        <p class="dim">No consumable held.</p>
+        {{end}}
+    </details>
+
+    {{if .Player.Camp}}
+    <details>
+        <summary>Camp</summary>
+        {{template "stationInfo" .Player.Camp.Campfire}}
+        {{template "stationInfo" .Player.Camp.Forge}}
+        {{template "stationInfo" .Player.Camp.Market}}
+        {{template "stationInfo" .Player.Camp.QuestBoard}}
+        {{template "stationInfo" .Player.Camp.Shrine}}
+    </details>
+    {{end}}
+
+    {{if .Player.Game}}
+    <details>
+        <summary>Game</summary>
+        <p>Area Level: {{.Player.Game.AreaLevel}} | Battles Won: {{.Player.Game.BattlesWon}}</p>
+        <p>Difficulty: {{titleCase .Player.Game.Difficulty}}{{if .Player.Game.HardcoreMode}} <span class="entropy-locked">HARDCORE</span>{{end}}</p>
+    </details>
+    {{end}}
+</body>
+</html>

@@ -1,0 +1,7 @@
+{{define "playerCard"}}
+<div class="item">
+    <h3><a href="/players/{{.SaveNum}}">{{.Name}}</a></h3>
+    <p>{{titleCase .ClassName}}{{if .Ascendancy}} - {{titleCase .Ascendancy}}{{end}} - lvl {{.Level}}</p>
+    <p class="dim">Last saved: {{.UpdatedAt}}</p>
+</div>
+{{end}}

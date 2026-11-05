@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Korus Feed - History</title>
+    {{template "styles"}}
+</head>
+<body>
+    <a class="back-link" href="/">&larr; Back to search</a>
+    <h1>Item History</h1>
+
+    <div class="timeline">
+        {{range.}}
+        <div class="timeline-entry">
+            <div class="timeline-event">{{.Event}}<span class="timeline-time">{{.CreatedAt}}</span></div>
+            {{template "itemCard" .Item}}
+        </div>
+        {{else}}
+        <p>No history found for this item.</p>
+        {{end}}
+    </div>
+    <script>
+        const proto = location.protocol === "https:" ? "wss:" : "ws";
+        const ws = new WebSocket(proto + "//" + location.host + "/ws");
+        ws.onmessage = () => location.reload();
+    </script>
+</body>
+</html>

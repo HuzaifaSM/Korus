@@ -1,0 +1,247 @@
+{{define "styles"}}
+<style>
+    :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --common: #c0c0c0;
+    --uncommon: #2ea043;
+    --rare: #4493f8;
+    --epic: #d857e0;
+    --legendary: #ffd700;
+    --mythic: #d63384;
+    --blank: #ffd7ff;
+    --prefix-color: #ffcc99;
+    --suffix-color: #ffbd54f6;
+    --implicit-color: #0fff90;
+    }
+    body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, sans-serif;
+        max-width: 800px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+    }
+    form {
+        display: flex;
+        gap: 0.5rem;
+        margin-bottom: 1.5rem;
+        flex-wrap: wrap;
+    }
+    form input, form select {
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 0.4rem 0.6rem;
+    }
+    .item {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 1rem;
+        margin-bottom: 0.75rem;
+    }
+    .item h3 { margin: 0 0 0.25rem 0; }
+    .item p { margin: 0 0 0.5rem 0; color: #8b949e; }
+    .item ul { margin: 0.5rem 0 0 0; padding-left: 1.25rem; }
+    .rarity-common{ color: var(--common); }
+    .rarity-uncommon { color: var(--uncommon); }
+    .rarity-rare { color: var(--rare); }
+    .rarity-epic { color: var(--epic); }
+    .rarity-legendary { color: var(--legendary); font-weight: bold; }
+    .rarity-mythic { color: var(--mythic); font-weight: bold; }
+    .rarity-blank { color: var(--blank); font-weight: bold; text-decoration: underline; }
+    .stat-fire { color: #e8590c; }
+    .stat-cold { color: #22d3ee; }
+    .stat-lightning { color: #eab308; }
+    .stat-dark { color: #c026d3; }
+    .stat-holy { color: #ffd700; }
+    .stat-arcane { color: #a855f7; }
+    .stat-earth { color: #16a34a; }
+    .stat-chaos { color: #86198f; }
+    .stat-psychic { color: #e879f9; }
+    .stat-ethereal { color: #9ca3af; }
+    .stat-divine { color: #fde68a; }
+    .stat-elemental { color: #fb923c; }
+    .stat-all { color: #f8fafc; }
+    .stat-critical { color: #ca8a04; }
+    .stat-entropy { color: #dc2626; }
+    .stat-durability { color: #a8a29e; }
+    .stat-resistance { color: #7dd3fc; }
+    .stat-multihit { color: #2dd4bf; }
+    .stat-xp { color: #67e8f9; }
+    .stat-gold { color: #fbbf24; }
+    .stat-health { color: #ef4444; }
+    .stat-heal { color: #22c55e; }
+    .stat-stamina { color: #38bdf8; }
+    .stat-speed { color: #67e8f9; }
+    .stat-damage { color: #fb923c; }
+    .stat-armour { color: #71717a; }
+    .stat-evasion { color: #4ade80; }
+    .stat-energy-shield { color: #0ea5e9; }
+    .stat-loot { color: #fbbf24; }
+    .cat-offensive { color: #f85149; }
+    .cat-defensive { color: #4493f8; }
+    .cat-utility { color: #2ea043; }
+    .cat-crafting { color: #d857e0; }
+    .cat-neutral { color: var(--text); }
+    .back-link {
+        display: inline-block;
+        margin-bottom: 1rem;
+        color: var(--rare);
+        text-decoration: none;
+    }
+    .back-link:hover { text-decoration: underline; }
+    .history-link {
+        font-size: 0.85em;
+        color: var(--rare);
+        text-decoration: none;
+        margin-left: 0.5rem;
+    }
+    .history-link:hover { text-decoration: underline; }
+    .timeline { position: relative; padding-left: 1.5rem; }
+    .timeline::before {
+        content: "";
+        position: absolute;
+        left: 0.4rem;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: var(--border);
+    }
+    .timeline-entry { position: relative; margin-bottom: 1.5rem; }
+    .timeline-entry .history-link { display: none; }
+    .timeline-entry::before {
+        content: "";
+        position: absolute;
+        left: -1.5rem;
+        top: 0.4rem;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--rare);
+        border: 2px solid var(--bg);
+    }
+    .timeline-event {
+        font-weight: bold;
+        color: var(--rare);
+        margin-bottom: 0.4rem;
+    }
+    .timeline-time {
+        color: #8b949e;
+        font-weight: normal;
+        font-size: 0.85em;
+        margin-left: 0.5rem;
+    }
+    .destabilised-section {
+        margin-top: 0.5rem;
+        padding-left: 0.5rem;
+        border-left: 3px solid #dc2626;
+    }
+    .destabilised-section strong { color: #dc2626; }
+    .section-heading {
+        font-weight: bold;
+        margin: 1rem 0 0.25rem 0;
+        font-size: 0.9em;
+    }
+    .item > details {
+        margin-bottom: 0.75rem;
+    }
+    .prefix-heading { color: var(--prefix-color); }
+    .suffix-heading { color: var(--suffix-color); }
+    .implicit-heading { color: var(--implicit-color) }
+    .destabilised-heading { color: #dc2626; }
+    .mythic-heading { color: var(--mythic); }
+    .prefix-name { color: var(--prefix-color); }
+    .suffix-name { color: var(--suffix-color); }
+    .implicit-name { color: var(--implicit-color) }
+    .affix-detail {
+        font-size: 0.85rem;
+        color: #8b949e;
+        padding: 0.25rem 0 0.25rem 1rem;
+    }
+    .expand-all {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        color: var(--text);
+        border-radius: 4px;
+        padding: 0.2rem 0.5rem;
+        font-size: 0.8em;
+        cursor: pointer;
+        margin: 0.25rem 0 0.5rem 0;
+    }
+    .expand-all:hover { border-color: var(--rare); }
+    .dim { color: #8b949e;}
+    .entropy-locked {
+        color: #dc2626;
+        font-weight: bold;
+        margin-left: 0.5rem;
+    }
+    .entropy-preserved {
+        color: #2ea043;
+        font-weight: bold;
+        margin-left: 0.5rem;
+    }
+    .pagination {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        margin: 1rem 0;
+    }
+    .pagination button {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        color: var(--text);
+        border-radius: 4px;
+        padding: 0.4rem 0.8rem;
+        cursor: pointer;
+    }
+    .pagination button:hover:not(:disabled) { border-color: var(--rare); }
+    .pagination button:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+    .pagination a {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        color: var(--text);
+        border-radius: 4px;
+        padding: 0.4rem 0.8rem;
+        text-decoration: none;
+    }
+    .pagination a:hover { border-color: var(--rare); }
+    .home-links {
+        display: flex;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-top: 1.5rem;
+    }
+    .home-card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 1.5rem;
+        min-width: 220px;
+        flex: 1;
+        text-decoration: none;
+        color: var(--text);
+    }
+    .home-card:hover { border-color: var(--rare); }
+    .home-card h2 { margin: 0 0 0.5rem 0; color: var(--rare); }
+    .home-card p { margin: 0; }
+    .description-text {
+        white-space: pre-line;
+    }
+    .rune-list details {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.5rem 1rem;
+        margin-bottom: 0.5rem;
+    }
+</style>
+{{end}}

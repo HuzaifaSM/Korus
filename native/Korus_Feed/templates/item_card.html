@@ -1,0 +1,94 @@
+{{define "itemCard"}}
+<div class="item">
+    <h3><span class ="rarity-{{.Rarity}}">{{.Name}}</span> <a class="history-link" href="/history/{{.ID}}" target="_blank">View History</a></h3>
+    <p>{{.Player}} - {{titleCase .Slot}} - lvl {{.Level}}</p>
+    {{if .BaseItem}}<p class="dim">Base Item: {{titleCase .BaseItem}}</p>{{end}}
+
+    {{if .Damage}}
+    <p>{{.Damage}}{{if .DamageType}} {{titleCase .DamageType}}{{end}} Damage (Base: {{.BaseDamage}}){{if .TwoHanded}} - Two-Handed{{else}} - One-Handed{{end}}{{if .BaseType}} - {{titleCase .BaseType}}{{end}}</p>
+    {{end}}
+    {{if .DefenseValue}}
+    <p>{{.DefenseValue}}{{if .DefenseType}} {{titleCase .DefenseType}}{{end}} (Base: {{.BaseDefenseValue}})</p>
+    {{end}}
+    {{if eq .Slot "sigil"}}{{if .BaseType}}
+    <p>Base Type: {{titleCase .BaseType}} Sigil</p>
+    {{end}}{{end}}
+
+    <p class="dim">Durability: {{.Durability}} / {{.MaxDurability}} | Mastery: {{.Mastery}}%</p>
+    <p class="dim">
+        Entropy: {{.Entropy}} / {{.MaxEntropy}} | Entropy Resistance: {{percent .EntropyResistance}}%
+        {{if .EntropyLocked}}<span class="entropy-locked">ENTROPY LOCKED</span>{{end}}
+        {{if .EntropyPreserved}}<span class="entropy-preserved">Entropy Preserved</span>{{end}}
+        {{if gt .NumPreserved 0}}| Preservations Used: {{.NumPreserved}} / {{.MaxPreservations}} ({{sub .MaxPreservations .NumPreserved}} left){{end}}
+    </p>
+
+    {{if .Implicits}}
+    <details>
+        <summary>Implicits ({{len .Implicits}})</summary>
+        <p class ="section-heading implicit-heading">Implicits</p>
+        <ul>
+            {{range $i, $imp := .Implicits}}
+            <li><span class="implicit-name">{{titleCase $imp.Stat}}: {{$imp.Value}}{{if $imp.IsPercent}}%{{end}}</span></li>
+            {{end}}
+        </ul>
+    </details>
+    {{end}}
+
+    {{if .MythicAffix}}
+    <p class="section-heading mythic-heading">Mythic: {{.MythicAffix.Name}}</p>
+    <ul>
+        {{range .MythicAffix.Lines}}
+        <li>{{.}}</li>
+        {{end}}
+    </ul>
+    {{end}}
+
+    <details>
+        <summary>Affixes ({{len .Affixes}})</summary>
+        <button type="button" class="expand-all" onclick="
+            const list = this.closest('details').querySelectorAll('li details');
+            const anyClosed = Array.from(list).some(d =&gt; !d.open);
+            list.forEach(d =&gt; d.open = anyClosed);
+        ">Expand/Collapse All</button>
+        <p class="section-heading prefix-heading">Prefixes</p>
+        <ul>
+            {{range .Affixes}}{{if eq .Kind "prefix"}}
+            <li>
+                <details>
+                    <summary>{{if ge .BaseValue 0.0}}+{{end}}{{.BaseValue}}{{if .IsPercent}}%{{end}} <span class="{{categoryColour .Stat .Categories}}">{{titleCase .Stat}}</span></summary>
+                    <div class="affix-detail">
+                        Name: <span class="prefix-name">{{titleCase .Name}}</span><br>
+                        Tier: {{.Tier}}<br>
+                        Roll Range: {{.MinRoll}}-{{.MaxRoll}}
+                    </div>
+                </details>
+            </li>
+            {{end}}{{end}}
+        </ul>
+        <p class="section-heading suffix-heading">Suffixes</p>
+        <ul>
+            {{range .Affixes}}{{if eq .Kind "suffix"}}
+            <li>
+                <details>
+                    <summary>{{if ge .BaseValue 0.0}}+{{end}}{{.BaseValue}}{{if .IsPercent}}%{{end}} <span class="{{categoryColour .Stat .Categories}}">{{titleCase .Stat}}</span></summary>
+                    <div class="affix-detail">
+                        Name: <span class="suffix-name">{{titleCase .Name}}</span><br>
+                        Tier: {{.Tier}}<br>
+                        Roll Range: {{.MinRoll}}-{{.MaxRoll}}
+                    </div>
+                </details>
+            </li>
+            {{end}}{{end}}
+        </ul>
+        {{if .DestabilisedAffixes}}
+        <p class="section-heading destabilised-heading">Destabilised</p>
+        <ul>
+            {{range .DestabilisedAffixes}}
+            <li>{{if ge .Value 0.0}}+{{end}}{{.Value}}{{if .IsPercent}}%{{end}} {{titleCase .Stat}} <span class="dim">({{titleCase .Name}})</span></li>
+            {{end}}
+        </ul>
+        {{end}}
+    </details>
+
+</div>
+{{end}}

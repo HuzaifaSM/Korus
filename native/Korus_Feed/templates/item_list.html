@@ -1,0 +1,12 @@
+{{range .Items}}
+{{template "itemCard" .}}
+{{else}}
+<p>No items found.</p>
+{{end}}
+{{if gt .TotalPages 1}}
+<div class="pagination">
+    <button hx-get="{{.PrevURL}}" hx-target="#item-list" {{if le .Page 1}}disabled{{end}}>&larr; Prev</button>
+    <span class="dim">Page {{.Page}} / {{.TotalPages}}</span>
+    <button hx-get="{{.NextURL}}" hx-target="#item-list" {{if ge .Page .TotalPages}}disabled{{end}}>Next &rarr;</button>
+</div>
+{{end}}

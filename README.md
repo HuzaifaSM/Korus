@@ -4,7 +4,7 @@
 
 Korus is a single-player, text-driven roguelite in the vein of *Path of Exile* and *Slay the Spire*. You pick one of eleven classes, fight escalating groups of enemies, loot procedurally generated equipment, and use a rune-based crafting system to build a character around the affixes you find. The game runs entirely in the terminal and uses [Rich](https://github.com/Textualize/rich) for its interface.
 
-The project is roughly 28,000 lines of Python. It also includes three small Rust programs and a Go build helper. I built it to practise designing large, data-driven systems, not just to ship a game.
+The project is roughly 28,000 lines of Python. It also includes three small Rust programs, a Go web server (Korus Feed) and a Go build helper. I built it to practise designing large, data-driven systems, not just to ship a game.
 
 ---
 
@@ -53,7 +53,7 @@ Defeated enemies can drop dungeon maps. Running one generates a node graph of ro
 - Accounts and saves. Saves are namespaced per account. Hardcore mode permanently deletes a save on death. There is also an undo-last-operation feature.
 - Difficulty tiers. Easy, Normal, Hard, Nightmare and Hell.
 - In-game help and a tutorial. Both are reachable from the menus.
-- Optional web feed. If a companion server is running on `localhost:8080`, the game posts every generated item and each saved character to it in a background thread. If the server is down, nothing changes in play.
+- Korus Feed, a bundled web dashboard. A Go server (`native/Korus_Feed`) on `localhost:8080` receives every generated item and each saved character from the game, stores them in SQLite, and serves a searchable web view with item history and player pages. The game starts it automatically if the binary is present. If the server is down, nothing changes in play.
 
 ---
 
@@ -73,8 +73,8 @@ scripts/
   campAreas/               Campfire, forge, market, quest board, shrine, stash
   dungeons/                Map graph, rooms, bosses, modifiers
   files.py, accounts.py    Save/load, accounts, crash logging
-native/                  Rust crates (see below)
-tools/                   Compiled binaries + Go build helper
+native/                  Rust crates + the Korus Feed Go server (see below)
+tools/                   Compiled Rust binaries + Go build helper
 tests/                   pytest suites and automated playthroughs
 ```
 
@@ -92,7 +92,9 @@ tests/                   pytest suites and automated playthroughs
 | `korus_save` | Encodes and decodes the compressed `.korus` save format (`--encode` / `--decode`). |
 | `korus_watch` | Background file watcher that logs changes to the saves folder. |
 
-`tools/korus-build` is a small Go program that finds every crate under `native/`, builds it in release mode and copies the binary into `tools/`.
+`native/Korus_Feed` is the Go web server described below. It is built separately from the Rust crates.
+
+`tools/korus-build` is a small Go program that finds every Rust crate under `native/`, builds it in release mode and copies the binary into `tools/`. It skips folders without a `Cargo.toml`, so it ignores Korus Feed.
 
 ---
 
@@ -140,9 +142,19 @@ cargo build --manifest-path native/korus_enemy_ai/Cargo.toml --release
 
 Copy the built binary from `native/<crate>/target/release/` into `tools/` if you build by hand. The Go helper does this for you. Use `-only korus_enemy_ai,korus_save` to build a subset.
 
-### Optional: web item feed
+### Korus Feed (web dashboard)
 
-If a compatible server is listening on `http://localhost:8080` (health check at `/health`), the game sends it items and player snapshots at `/api/items` and `/api/players`. The server is a separate project and is not included in this repository. Without it the game runs as normal.
+Korus Feed is a Go server in `native/Korus_Feed` (SQLite storage via a pure-Go driver, live updates over WebSocket, HTML templates). When the game starts it looks for `native/Korus_Feed/korusfeed.exe` and launches it in the background if it isn't already running. Open `http://localhost:8080` to browse items and players. The game posts to `/api/items` and `/api/players`, and `/health` is the liveness check.
+
+To build or run it by hand:
+
+```powershell
+cd native/Korus_Feed
+go build -o korusfeed.exe ./cmd/server
+.\korusfeed.exe
+```
+
+Run it from inside `native/Korus_Feed`, because it reads the `templates/` folder and creates `korusfeed.db` in the working directory. If the binary is missing, the game still runs, only without the dashboard.
 
 ---
 

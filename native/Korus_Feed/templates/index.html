@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Korus Feed</title>
+    <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+    {{template "styles"}}
+</head>
+<body>
+    <a class="back-link" href="/">&larr; Back to home</a>
+    <h1>Items</h1>
+
+    <form hx-get="/items/html" hx-target="#item-list" hx-trigger="submit, change, keyup changed delay:300ms from:input, korus-update from:body">
+        <input type="text" name="name" placeholder="Item Name">
+        <input type="text" name="player" placeholder="Player Name">
+        <select name="rarity">
+            <option value="">Any rarity</option>
+			<option value="common">Common</option>
+			<option value="uncommon">Uncommon</option>
+			<option value="rare">Rare</option>
+			<option value="epic">Epic</option>
+			<option value="legendary">Legendary</option>
+			<option value="mythic">Mythic</option>
+			<option value="blank">Blank</option>
+        </select>
+        <input type="text" name="slot" placeholder="Slot">
+        <input type="text" name="stat" placeholder="Affix stat">
+        <input type="number" name="min_damage" placeholder="Min Damage">
+        <input type="number" name="min_defense" placeholder="Min Defense">
+        <select name="defense_type">
+            <option value="">Any defense type</option>
+            <option value="armour">Armour</option>
+            <option value="evasion">Evasion</option>
+            <option value="energy_shield">Energy Shield</option>
+        </select>
+        <select name="base_type">
+            <option value="">Any base type</option>
+            <optgroup label="Weapon Type">
+                <option value="sword">Sword</option>
+                <option value="axe">Axe</option>
+                <option value="dagger">Dagger</option>
+                <option value="mace">Mace</option>
+                <option value="claw">Claw</option>
+                <option value="quarterstaff">Quarterstaff</option>
+                <option value="maul">Maul</option>
+                <option value="spear">Spear</option>
+            </optgroup>
+            <optgroup label="Sigil Type">
+                <option value="offensive">Offensive</option>
+                <option value="defensive">Defensive</option>
+            </optgroup>
+        </select>
+        <input type="number" name="level" placeholder="Level">
+        <select name="level_mode">
+            <option value="min">Minimum Level</option>
+            <option value="max">Maximum Level</option>
+        </select>
+        <select name="sort_by">
+            <option value="">No sort</option>
+            <option value="rarity">Rarity</option>
+            <option value="level">Level</option>
+        </select>
+        <select name="sort_dir">
+            <option value="desc">High to Low</option>
+            <option value="asc">Low to High</option>
+        </select>
+    </form>
+
+    <div id="item-list" hx-get="/items/html" hx-trigger="load"></div>
+    <script>
+        const proto = location.protocol === "https:"? "wss:" : "ws:";
+        const ws = new WebSocket(proto + "//" + location.host + "/ws");
+        ws.onmessage = () => {
+            htmx.trigger(document.body, "korus-update");
+        };
+    </script>
+</body>
+</html>
