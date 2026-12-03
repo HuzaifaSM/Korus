@@ -1,6 +1,10 @@
 from .base import CraftingItem, CraftOutcome, CraftResult
 from scripts.items.affixes import Affix, getTierVariants
 from scripts.styles import console
+from scripts.paths import rootPath
+from scripts.events.bus import bus
+from scripts.events.events import Narration
+from scripts.events.worldEvents import DestabilisationOutcome
 import json
 import random
 from typing import Dict
@@ -51,30 +55,16 @@ class BaseDestabilisationRune(CraftingItem):
         self._loadOutcomes()
 
     def _loadOutcomes(self):
-        with open('scripts/crafting/data/destabilisation.json', 'r') as f:
+        with open(rootPath('scripts', 'crafting', 'data', 'destabilisation.json'), 'r') as f:
             self.data = json.load(f)
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
-        
-        if self.minItemLevel is not None:
-            if item.level < self.minItemLevel:
-                return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item level is too low'
-            )
+    def craft(self, item, player=None) -> CraftResult:
             
         item.destabilised = True
 
         outcome = self._rollOutcome()
 
-        questBoard = getattr(player, '_questBoard', None)
-        if questBoard is not None:
-            questBoard.notifyEvent('destabilisation_outcome', outcome=outcome)
+        bus.emit(DestabilisationOutcome(player, outcome))
 
         outcomeData = self.data['outcomes'][outcome]
         tier = outcomeData.get('tier', 'neutral')
@@ -85,9 +75,9 @@ class BaseDestabilisationRune(CraftingItem):
         }
         colour = tierColours.get(tier, 'white')
 
-        console.print(f"\n[bold dark_red]════════════ DESTABILISATION OUTCOME ════════════[/bold dark_red]")
-        console.print(f"[{colour}]{outcomeData['description']}[/{colour}]")
-        console.print(f"[bold dark_red]═════════════════════════════════════════════════[/bold dark_red]\n")
+        bus.emit(Narration(f"\n[bold dark_red]════════════ DESTABILISATION OUTCOME ════════════[/bold dark_red]"))
+        bus.emit(Narration(f"[{colour}]{outcomeData['description']}[/{colour}]"))
+        bus.emit(Narration(f"[bold dark_red]═════════════════════════════════════════════════[/bold dark_red]\n"))
 
         result = self._applyOutcome(item, outcome)
 
@@ -164,7 +154,7 @@ class BaseDestabilisationRune(CraftingItem):
             isPercent=implicitData['isPercent']
         )
 
-        if not hasattr(item, 'DestabilisedAffixes'):
+        if not hasattr(item, 'destabilisedAffixes'):
             item.destabilisedAffixes = []
         item.destabilisedAffixes.append(destabilised)
 
@@ -300,7 +290,7 @@ class BaseDestabilisationRune(CraftingItem):
             isPercent=curseData['isPercent']
         )
         
-        if not hasattr(item, 'DestabilisedAffixes'):
+        if not hasattr(item, 'destabilisedAffixes'):
             item.destabilisedAffixes = []
         item.destabilisedAffixes.append(destabilised)
 

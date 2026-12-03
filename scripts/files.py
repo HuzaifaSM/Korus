@@ -1,26 +1,22 @@
 import json
 import traceback
 import subprocess
-from os.path import exists, isfile, join, dirname, abspath
+from os.path import exists, isfile, join
 from os import remove, listdir, makedirs
 from datetime import datetime
 from shutil import copy2
 from .styles import console, printSuccess, printError, printInfo, pause, printHeader, clearScreen
+from .paths import rootPath, rootDir
+from .events.bus import bus
+from .events.worldEvents import PlayerSaved
+from scripts.input.inputProvider import ask
 
-if exists('Korus'):
-    PATH        = "Korus/data/saves/"
-    LOGS        = "Korus/data/logs/"
-    BACKUP_PATH = "Korus/data/saves/.backup/"
-    TOOLS_PATH  = "Korus/tools/"
-else:
-    PATH        = "data/saves/"
-    LOGS        = "data/logs/"
-    BACKUP_PATH = "data/saves/.backup/"
-    TOOLS_PATH  = "tools/"
+PATH = rootDir("data", "saves")
+LOGS = rootDir("data", "logs")
+BACKUP_PATH = rootDir("data", "saves", ".backup")
+TOOLS_PATH = rootDir("tools")
 
-_HERE = dirname(abspath(__file__))
-_KORUS_ROOT = dirname(_HERE)
-KORUS_SAVE_EXE = join(_KORUS_ROOT, "tools", "korus_save.exe")
+KORUS_SAVE_EXE = rootPath("tools", "korus_save.exe")
 
 def _savesRoot(accountId: str = None) -> str:
     return f"{PATH}{accountId}/" if accountId else PATH
@@ -103,7 +99,7 @@ def logCrash(exception: Exception, game=None):
     if game and hasattr(game, 'player') and game.player:
         try:
             saveData = {
-                "player": game.player._serialise(),
+                "player": game.player.serialise(),
                 "camp":   game.camp._serialiseAll(),
                 "game":   game._serialise()
             }
@@ -173,7 +169,7 @@ def undoLastOperation(accountId: str = None) -> bool:
         console.print(f"  - Save {saveNum}")
 
     try:
-        saveNum = int(console.input("\n[prompt]Enter save number to restore (or -1 to cancel): [/prompt]").strip())
+        saveNum = int(ask("\n[prompt]Enter save number to restore (or -1 to cancel): [/prompt]").strip())
         if saveNum == -1:
             printInfo("Undo cancelled.")
             pause()
@@ -187,7 +183,7 @@ def undoLastOperation(accountId: str = None) -> bool:
             pause()
             return False
 
-        confirm = console.input(
+        confirm = ask(
             f"[warning]Restore Save {saveNum} from backup? This will overwrite the current save. (y/N): [/warning]"
         ).strip().lower()
 
@@ -301,7 +297,7 @@ def save(game, saveNum: int = 0, accountId: str = None):
         else:
             console.print(f"[warning]Save {saveNum} exists but couldn't be read.[/warning]")
 
-        confirm = console.input("[warning]Overwrite this save? (y/N): [/warning]").strip().lower()
+        confirm = ask("[warning]Overwrite this save? (y/N): [/warning]").strip().lower()
         if confirm != 'y':
             printInfo("Save cancelled.")
             pause()
@@ -318,8 +314,7 @@ def save(game, saveNum: int = 0, accountId: str = None):
         ensureDirectories(accountId)
 
         try:
-            from scripts.korusFeedClient import reportPlayerSave
-            reportPlayerSave(game.player, saveNum, saveData['camp'], saveData['game'])
+            bus.emit(PlayerSaved(game.player, saveNum, saveData['camp'], saveData['game']))
         except Exception:
             pass  # feed being unavailable should never block an actual save
 
@@ -377,7 +372,7 @@ def load(saveNum: int, accountId: str = None):
         f"Level: {saveData['player']['level']}[/dim]"
     )
 
-    confirm = console.input("[prompt]Load this save? (y/n): [/prompt]").strip().lower()
+    confirm = ask("[prompt]Load this save? (y/n): [/prompt]").strip().lower()
     if confirm == 'y':
         printSuccess(f"Data loaded from Save {saveNum}")
         pause()
@@ -406,7 +401,7 @@ def deleteSave(saveNum: int, accountId: str = None):
         pause()
         return
 
-    confirm = console.input(
+    confirm = ask(
         f"[warning]Are you sure you want to delete Save {saveNum}? (y/N): [/warning]"
     ).strip().lower()
 

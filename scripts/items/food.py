@@ -1,10 +1,10 @@
 import json
 import random
-from os.path import exists
 from typing import Optional, Dict, Any
+from ..paths import rootPath
 
 def _foodAffixDataPath() -> str:
-    return 'Korus/scripts/campAreas/data/foodAffixes.json' if exists('Korus') else 'scripts/campAreas/data/foodAffixes.json'
+    return rootPath('scripts', 'campAreas', 'data', 'foodAffixes.json')
 
 def _loadFoodAffixData() -> dict:
     with open(_foodAffixDataPath(), 'r', encoding='utf-8') as f:

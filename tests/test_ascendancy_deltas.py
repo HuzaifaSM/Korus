@@ -9,6 +9,8 @@ For every ascendancy on every class:
 import pytest
 
 from scripts.styles import console
+from scripts.stats import registryKey
+from scripts.player_classes.fighter import Fighter
 from scripts.player_classes.warrior import Warrior
 from scripts.player_classes.marauder import Marauder
 from scripts.player_classes.wretch import Wretch
@@ -20,7 +22,7 @@ from scripts.player_classes.paladin import Paladin
 from scripts.player_classes.mage import Mage
 from scripts.player_classes.wanderer import Wanderer
 
-CLASSES = [Warrior, Marauder, Wretch, Druid, Spectre, Tempest, Cultist, Paladin, Mage, Wanderer]
+CLASSES = [Fighter, Warrior, Marauder, Wretch, Druid, Spectre, Tempest, Cultist, Paladin, Mage, Wanderer]
 
 def _resolve(entity, path: str):
     parts = path.split('.')
@@ -33,8 +35,13 @@ def _resolve(entity, path: str):
 def _snapshot(entity, delta: dict) -> dict:
     snap = {}
     for path in delta:
-        target, leaf = _resolve(entity, path)
-        snap[path] = target[leaf] if isinstance(target, dict) else getattr(target, leaf)
+        if path.startswith('_stats.Permanent.'):
+            key = registryKey(path.split('.')[-1])
+            value = entity.modifiers.total(key) - entity.modifiers.temporaryTotal(key) # ascendancy stat changes are the permanent modifiers
+        else:
+            target, leaf = _resolve(entity, path)
+            value = target[leaf] if isinstance(target, dict) else getattr(target, leaf)
+        snap[path] = value
     return snap
 
 
@@ -72,3 +79,14 @@ def test_ascendancy_gain_and_removal_round_trip(cls, ascendancy):
             f"{cls.__name__}/{ascendancy}: removing should restore '{path}' "
             f"to {before[path]}, got {reverted[path]}"
         )
+
+
+@pytest.mark.parametrize("cls,ascendancy", list(_cases()))
+def test_ascendancy_stats_are_modifiers_and_leave_nothing_behind(cls, ascendancy):
+    entity = cls("Test")
+    before = {(m.source, m.stat): m.value for m in entity.modifiers if m.permanent}
+    entity.updateAscendancy(ascendancy)
+    added = {(m.source, m.stat): m.value for m in entity.modifiers if m.permanent and (m.source, m.stat) not in before}
+    assert all(source == f'ascendancy:{ascendancy}' for source, _ in added)
+    entity._removeOldAscendancy()
+    assert {(m.source, m.stat): m.value for m in entity.modifiers if m.permanent} == before

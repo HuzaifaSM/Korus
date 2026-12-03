@@ -25,13 +25,19 @@ from scripts.combat import CombatManager
 from scripts.enemies.enemy import createEnemy
 from scripts.player_classes.classes import CLASSES, ASCENDANCIES, Player
 from scripts.player_classes.fighter import Threshold
-from scripts.items.equipment import ARMOUR_SLOTS, Equipment
+from scripts.items.bases import ARMOUR_SLOTS
+from scripts.items.equipment import Equipment
 from scripts.entities import SIGIL_SLOTS
 from scripts.campAreas.campfire import Campfire
 from scripts.campAreas.market import Market
 from scripts.abilities import Ability, resolveEffects
 from scripts.runeDrops import getRuneObject
 from scripts.crafting.base import CraftingItem
+from scripts.presenters import installDefaultPresenters
+from scripts.items.marketEffects import installMarketEffects
+
+installDefaultPresenters()
+installMarketEffects()
 
 TARGET_LEVEL = 100
 ASCEND_AT_LEVEL = 20

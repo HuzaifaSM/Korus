@@ -1,6 +1,9 @@
 from .base import Player
 from scripts.styles import console
 from scripts.abilities import Effects
+from scripts.mathUtils import roundHalfUp
+from scripts.events.bus import bus
+from scripts.events.events import Narration
 
 DRUID_DESCRIPTIONS = {
     "Druid": "[class_druid]A warden of nature, shifting forms as combat demands in order to bring peace to the Surface.[/class_druid]"
@@ -51,60 +54,59 @@ DRUID_DESCRIPTIONS = {
 }
 
 class Druid(Player): # balanced damage and speed, earth damage
+    INIT_VALUES = {
+        'maxVerdance': 20,
+        'formBonuses': {'hp_regen': 0, 'stamina_regen': 0, 'increased_defenses': 0, 'speed': 0, 'healing_magnitude': 0},
+        'maxLoam': 10,
+        'maxFerocity': 10,
+        'maxInstinct': 10,
+    }
+    COMBAT_VALUES = {
+        'form': 'human',
+        'verdance': 0,
+        'formEffect': 1.0,
+        'formEarthDamage': 0,  # % increased earth damage from Beast Form - applied manually in onAttack, not a generic stat
+        'verdanceHpRegen': 0,
+        'verdanceArmour': 0,
+        'verdanceDR': 0,
+        'verdanceEarthDamage': 0,  # % increased earth damage from Verdance - applied manually in onAttack
+        'root': 0,
+        'elderbarkActive': False,
+        'elderbarkTurns': 0,
+        'elderbarkThorns': 0,
+        'loam': 0,
+        'heartwoodLoamEarthDamage': 0,
+        'heartwoodLoamCritChance': 0,
+        'ferocity': 0,
+        'ferocityCritChance': 0,
+        'ferocityCritMulti': 0,
+        'instinct': 0,
+        'instinctHealAccum': 0,
+        'skinwalkerInstinctDR': 0,
+        'skinwalkerInstinctRegen': 0,
+        'flux': 0,
+        'confluenceActive': False,
+        'wellspringBeastDamage': 0,
+        'bloomActive': False,
+        'wellspringFormEffectBonus': 0,
+        'numenBeastDamage': 0,
+        'numenThresholdDamage': 0,
+    }
+
     def __init__(self, name, health = 55, damage = 5, damageType = "earth", speed = 1.0):
         super().__init__(name, health, damage, 0.075, 1.5, damageType, speed, className = "Druid", classDescription=DRUID_DESCRIPTIONS['Druid'])
-        self.verdance = 0
-        self.maxVerdance = 20
-        self.form = 'human'
-        self.formEffect = 1.0
 
         # tracked so exactly what was applied can be removed again on the next recompute
-        self.formBonuses = {
-            'hp_regen': 0,
-            'stamina_regen': 0,
-            'increased_defenses': 0,
-            'speed': 0,
-            'healing_magnitude': 0,
-        }
-        self.formEarthDamage = 0 # % increased earth damage from Beast Form - applied manually in onAttack, not a generic stat
-        self.verdanceHpRegen = 0
-        self.verdanceArmour = 0
-        self.verdanceDR = 0
-        self.verdanceEarthDamage = 0 # % increased earth damage from Verdance - applied manually in onAttack
 
         # Heartwood
-        self.root = 0
-        self.elderbarkActive = False
-        self.elderbarkTurns = 0
-        self.elderbarkThorns = 0
-        self.loam = 0
-        self.maxLoam = 10
-        self.heartwoodLoamEarthDamage = 0
-        self.heartwoodLoamCritChance = 0
 
         # Skinwalker
-        self.ferocity = 0
-        self.maxFerocity = 10
-        self.ferocityCritChance = 0
-        self.ferocityCritMulti = 0
-        self.instinct = 0
-        self.maxInstinct = 10
-        self.instinctHealAccum = 0
-        self.skinwalkerInstinctDR = 0
-        self.skinwalkerInstinctRegen = 0
 
         # Confluence
-        self.flux = 0
-        self.confluenceActive = False
 
         # Wellspring
-        self.wellspringBeastDamage = 0
-        self.bloomActive = False
-        self.wellspringFormEffectBonus = 0
 
         # Numen
-        self.numenBeastDamage = 0
-        self.numenThresholdDamage = 0
 
         self._applyFormBonuses()
 
@@ -137,6 +139,10 @@ class Druid(Player): # balanced damage and speed, earth damage
         temp['verdance'] = self.verdance
         temp['maxVerdance'] = self.maxVerdance
         temp['form'] = self.form
+        temp['formBonuses'] = self.formBonuses
+        temp['verdanceHpRegen'] = self.verdanceHpRegen
+        temp['verdanceArmour'] = self.verdanceArmour
+        temp['verdanceDR'] = self.verdanceDR
         return temp
 
     def deserialise(self, data):
@@ -144,11 +150,17 @@ class Druid(Player): # balanced damage and speed, earth damage
         self.verdance = data.get('verdance', 0)
         self.maxVerdance = data.get('maxVerdance', 20)
         self.form = data.get('form', 'human')
-        self._applyFormBonuses()
+        for k in self.formBonuses:
+            self.formBonuses[k] = data.get('formBonuses', {}).get(k, 0)
+        self.verdanceHpRegen = data.get('verdanceHpRegen', 0)
+        self.verdanceArmour = data.get('verdanceArmour', 0)
+        self.verdanceDR = data.get('verdanceDR', 0)
+        if 'formBonuses' in data:
+            self.formEffect = self._currentFormEffect()
+        else:
+            self._applyFormBonuses()
 
-    # ----------------------------------------------------------------------------------- #
-    # form + verdance bonus application
-    # ----------------------------------------------------------------------------------- #
+    # -- form + verdance bonus application -- #
 
     def _currentFormEffect(self) -> float:
         if self._ascendancy == 'Numen':
@@ -167,14 +179,14 @@ class Druid(Player): # balanced damage and speed, earth damage
 
     def _applyFormBonuses(self):
         for k, v in self.formBonuses.items():
-            if k in self._stats['Temporary']:
-                self._stats['Temporary'][k] -= v
+            if self._isTempStat(k):
+                self._tempAdd(k, -v)
             self.formBonuses[k] = 0
         self.formEarthDamage = 0
 
-        self._stats['Temporary']['hp_regen'] -= self.verdanceHpRegen
-        self._stats['Temporary']['increased_armour'] -= self.verdanceArmour
-        self._stats['Temporary']['damage_reduction'] -= self.verdanceDR
+        self._tempAdd('hp_regen', -self.verdanceHpRegen)
+        self._tempAdd('increased_armour', -self.verdanceArmour)
+        self._tempAdd('damage_reduction', -self.verdanceDR)
         self.verdanceHpRegen = 0
         self.verdanceArmour = 0
         self.verdanceDR = 0
@@ -209,11 +221,11 @@ class Druid(Player): # balanced damage and speed, earth damage
             self.formBonuses['healing_magnitude'] = 50 if self.form == 'human' else -75
 
         for k, v in self.formBonuses.items():
-            if k in self._stats['Temporary']:
-                self._stats['Temporary'][k] += v
-        self._stats['Temporary']['hp_regen'] += self.verdanceHpRegen
-        self._stats['Temporary']['increased_armour'] += self.verdanceArmour
-        self._stats['Temporary']['damage_reduction'] += self.verdanceDR
+            if self._isTempStat(k):
+                self._tempAdd(k, v)
+        self._tempAdd('hp_regen', self.verdanceHpRegen)
+        self._tempAdd('increased_armour', self.verdanceArmour)
+        self._tempAdd('damage_reduction', self.verdanceDR)
 
     def _gainVerdance(self, amount: int) -> int:
         if amount <= 0 or self.verdance >= self.maxVerdance:
@@ -227,34 +239,34 @@ class Druid(Player): # balanced damage and speed, earth damage
             self._applyFormBonuses()
             if self._ascendancy == 'Skinwalker' and self.form == 'human':
                 self.instinct = min(self.maxInstinct, self.instinct + gained)
-            console.print(f"[earth]Gained {gained} Verdance. Current: {self.verdance}/{self.maxVerdance}[/earth]")
+            bus.emit(Narration(f"[earth]Gained {gained} Verdance. Current: {self.verdance}/{self.maxVerdance}[/earth]"))
         return gained
 
     def _applyFerocityBonus(self):
-        self._stats['Temporary']['crit_chance'] -= self.ferocityCritChance
-        self._stats['Temporary']['crit_multi'] -= self.ferocityCritMulti
+        self._tempAdd('crit_chance', -self.ferocityCritChance)
+        self._tempAdd('crit_multi', -self.ferocityCritMulti)
         effect = 1 + (0.05 * self.verdance)
         self.ferocityCritChance = 0.03 * self.ferocity * effect
         self.ferocityCritMulti = 0.10 * self.ferocity * effect
-        self._stats['Temporary']['crit_chance'] += self.ferocityCritChance
-        self._stats['Temporary']['crit_multi'] += self.ferocityCritMulti
+        self._tempAdd('crit_chance', self.ferocityCritChance)
+        self._tempAdd('crit_multi', self.ferocityCritMulti)
 
     def _heartwoodEvolveElderbark(self):
         self.elderbarkActive = True
         self.elderbarkTurns = 3
         self.elderbarkThorns = self._level + self.verdance
-        self._stats['Temporary']['thorns'] += self.elderbarkThorns
-        console.print(f"[earth]Heartwood: Rootbound blossoms into Elderbark! +{self.elderbarkThorns} Thorns, +3% Max HP Regeneration for 3 turns.[/earth]")
+        self._tempAdd('thorns', self.elderbarkThorns)
+        bus.emit(Narration(f"[earth]Heartwood: Rootbound blossoms into Elderbark! +{self.elderbarkThorns} Thorns, +3% Max HP Regeneration for 3 turns.[/earth]"))
 
     def _heartwoodEndRootedState(self):
         if self.elderbarkActive:
-            self._stats['Temporary']['thorns'] -= self.elderbarkThorns
+            self._tempAdd('thorns', -self.elderbarkThorns)
             self.elderbarkThorns = 0
             self.elderbarkActive = False
             self.elderbarkTurns = 0
-            console.print("[warning]Heartwood: Elderbark has faded.[/warning]")
+            bus.emit(Narration("[warning]Heartwood: Elderbark has faded.[/warning]"))
         if self.heartwoodLoamCritChance:
-            self._stats['Temporary']['crit_chance'] -= self.heartwoodLoamCritChance
+            self._tempAdd('crit_chance', -self.heartwoodLoamCritChance)
         self.heartwoodLoamCritChance = 0
         self.heartwoodLoamEarthDamage = 0
         self.root = 0
@@ -263,8 +275,8 @@ class Druid(Player): # balanced damage and speed, earth damage
         consumed = self.verdance
         self.verdance = 0
         self.bloomActive = True
-        console.print(f"[earth]Wellspring: Blooming {self.form.title()} Form erupts! Consumed {consumed} Verdance.[/earth]")
-        dmg = int(self._maxHealth * 0.10)
+        bus.emit(Narration(f"[earth]Wellspring: Blooming {self.form.title()} Form erupts! Consumed {consumed} Verdance.[/earth]"))
+        dmg = self._maxHealth * 0.10
         if combatManager:
             for e in combatManager.allAlive:
                 e.damage(dmg, 'earth')
@@ -274,7 +286,7 @@ class Druid(Player): # balanced damage and speed, earth damage
         self.confluenceActive = True
         if 'Switch Form' in self._abilities:
             self._abilities['Switch Form'].cooldown = 999
-        console.print("[gold1]Confluence: You have fused into a true Human/Beast hybrid![/gold1]")
+        bus.emit(Narration("[gold1]Confluence: You have fused into a true Human/Beast hybrid![/gold1]"))
 
     def _onFormSwitched(self, oldForm: str, newForm: str):
         if self._ascendancy == 'Heartwood':
@@ -282,13 +294,13 @@ class Druid(Player): # balanced damage and speed, earth damage
                 self.root = 3
                 loamConsumed = self.loam
                 self.loam = 0
-                console.print("[earth]Heartwood: Rootbound begins - 3 turns until Elderbark.[/earth]")
+                bus.emit(Narration("[earth]Heartwood: Rootbound begins - 3 turns until Elderbark.[/earth]"))
                 if loamConsumed > 0:
                     self.root = max(1, self.root - (loamConsumed // 5))
                     self.heartwoodLoamEarthDamage = 5 * loamConsumed
                     self.heartwoodLoamCritChance = 0.01 * loamConsumed
-                    self._stats['Temporary']['crit_chance'] += self.heartwoodLoamCritChance
-                    console.print(f"[earth]Heartwood: Consumed {loamConsumed} Loam! Root reduced to {self.root} turn(s). +{self.heartwoodLoamEarthDamage:.0f}% Earth Damage, +{self.heartwoodLoamCritChance*100:.0f}% Crit Chance until Elderbark fades.[/earth]")
+                    self._tempAdd('crit_chance', self.heartwoodLoamCritChance)
+                    bus.emit(Narration(f"[earth]Heartwood: Consumed {loamConsumed} Loam! Root reduced to {self.root} turn(s). +{self.heartwoodLoamEarthDamage:.0f}% Earth Damage, +{self.heartwoodLoamCritChance*100:.0f}% Crit Chance until Elderbark fades.[/earth]"))
             else:
                 self._heartwoodEndRootedState()
 
@@ -304,13 +316,13 @@ class Druid(Player): # balanced damage and speed, earth damage
                         self._applyFerocityBonus()
                     self.skinwalkerInstinctDR = 3 * consumed
                     self.skinwalkerInstinctRegen = 2 * consumed
-                    self._stats['Temporary']['damage_reduction'] += self.skinwalkerInstinctDR
-                    self._stats['Temporary']['hp_regen'] += self.skinwalkerInstinctRegen
-                    console.print(f"[yellow]Skinwalker: Consumed {consumed} Instinct! +{ferocityGain} Ferocity, +{self.skinwalkerInstinctDR} Damage Reduction, +{self.skinwalkerInstinctRegen} HP Regen until you leave Beast Form.[/yellow]")
+                    self._tempAdd('damage_reduction', self.skinwalkerInstinctDR)
+                    self._tempAdd('hp_regen', self.skinwalkerInstinctRegen)
+                    bus.emit(Narration(f"[yellow]Skinwalker: Consumed {consumed} Instinct! +{ferocityGain} Ferocity, +{self.skinwalkerInstinctDR} Damage Reduction, +{self.skinwalkerInstinctRegen} HP Regen until you leave Beast Form.[/yellow]"))
             else:
                 if self.skinwalkerInstinctDR or self.skinwalkerInstinctRegen:
-                    self._stats['Temporary']['damage_reduction'] -= self.skinwalkerInstinctDR
-                    self._stats['Temporary']['hp_regen'] -= self.skinwalkerInstinctRegen
+                    self._tempAdd('damage_reduction', -self.skinwalkerInstinctDR)
+                    self._tempAdd('hp_regen', -self.skinwalkerInstinctRegen)
                     self.skinwalkerInstinctDR = 0
                     self.skinwalkerInstinctRegen = 0
                 if self.ferocity > 0:
@@ -322,7 +334,7 @@ class Druid(Player): # balanced damage and speed, earth damage
         elif self._ascendancy == 'Wellspring':
             if self.bloomActive:
                 self.bloomActive = False
-                console.print("[warning]Wellspring: Blooming Form has faded.[/warning]")
+                bus.emit(Narration("[warning]Wellspring: Blooming Form has faded.[/warning]"))
 
         elif self._ascendancy == 'Numen' and newForm == 'human':
             self.numenBeastDamage = 0
@@ -341,20 +353,18 @@ class Druid(Player): # balanced damage and speed, earth damage
         self._recalculateStats(False)
 
         if self.form == 'human':
-            console.print(f"  [green]Shifted into Human Form. +{self.formBonuses['hp_regen']:.0f} HP Regen, +{self.formBonuses['stamina_regen']:.0f} Stamina Regen, +{self.formBonuses['increased_defenses']:.0f}% Increased Defenses.[/green]")
+            bus.emit(Narration(f"  [green]Shifted into Human Form. +{self.formBonuses['hp_regen']:.0f} HP Regen, +{self.formBonuses['stamina_regen']:.0f} Stamina Regen, +{self.formBonuses['increased_defenses']:.0f}% Increased Defenses.[/green]"))
         else:
-            console.print(f"  [yellow]Shifted into Beast Form. +{self.formEarthDamage:.0f}% Earth Damage, +{self.formBonuses['speed']:.2f} Speed.[/yellow]")
+            bus.emit(Narration(f"  [yellow]Shifted into Beast Form. +{self.formEarthDamage:.0f}% Earth Damage, +{self.formBonuses['speed']:.2f} Speed.[/yellow]"))
 
-    # ----------------------------------------------------------------------------------- #
-    # combat hooks
-    # ----------------------------------------------------------------------------------- #
+    # -- combat hooks -- #
 
     def _gainFlux(self, amount: int):
         if self._ascendancy != 'Confluence' or self.confluenceActive or amount <= 0:
             return
         self.flux += amount
-        self._stats['Temporary']['speed'] += 0.05 * amount
-        console.print(f"[earth]Confluence: Gained {amount} Flux. Current Flux: {self.flux}.[/earth]")
+        self._tempAdd('speed', 0.05 * amount)
+        bus.emit(Narration(f"[earth]Confluence: Gained {amount} Flux. Current Flux: {self.flux}.[/earth]"))
         if self.flux >= 5:
             self._confluenceTriggerEvolution()
         self._applyFormBonuses()
@@ -381,7 +391,7 @@ class Druid(Player): # balanced damage and speed, earth damage
             gained = min(stacks, self.maxLoam - self.loam)
             if gained > 0:
                 self.loam += gained
-                console.print(f"[earth]Heartwood: {ability.name} grants {gained} Loam. Current: {self.loam}/{self.maxLoam}.[/earth]")
+                bus.emit(Narration(f"[earth]Heartwood: {ability.name} grants {gained} Loam. Current: {self.loam}/{self.maxLoam}.[/earth]"))
 
         if self._ascendancy == 'Skinwalker' and 'gain_ferocity_on_cast' in ability.tags:
             fx = ability.effects.get('self', {}).get('gain_ferocity', {})
@@ -403,7 +413,7 @@ class Druid(Player): # balanced damage and speed, earth damage
             amount = fx.get('amount', 0)
             if amount > 0:
                 self.numenThresholdDamage += amount
-                console.print(f"[earth]Numen: {ability.name} adds {amount} to your stored bonus damage.[/earth]")
+                bus.emit(Narration(f"[earth]Numen: {ability.name} adds {amount} to your stored bonus damage.[/earth]"))
 
     def onTurnStart(self, combatManager=None):
         if self._ascendancy == 'Heartwood':
@@ -435,20 +445,28 @@ class Druid(Player): # balanced damage and speed, earth damage
 
         super().onTurnStart(combatManager)
 
-    def onAttack(self, damageDealt, damageType, target, combatManager, ability, crit):
-        damageDealt, damageType = super().onAttack(damageDealt, damageType, target, combatManager, ability, crit)
+    def onAttack(self, hit, target, combatManager, ability, crit):
+        damageDealt = hit.damage
+        damageType = hit.primary
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        super().onAttack(hit, target, combatManager, ability, crit)
+        damageDealt = hit.damage
+        damageType = hit.primary
         if ability and 'switch_form' in ability.tags:
-            return damageDealt, damageType
+            hit.damage = damageDealt
+            hit.retype(damageType)
+            return
 
         if ability and 'form_adaptive' in ability.tags:
             fx = ability.effects.get('beast_bonus' if self.form == 'beast' else 'human_bonus', {})
             dmgPct = fx.get('damage_percent', 0) / 100
             if dmgPct:
-                damageDealt = int(damageDealt * (1 + dmgPct))
+                damageDealt = damageDealt * (1 + dmgPct)
                 self._logDamage(f"{ability.name} ({self.form.capitalize()} Form)", percent=dmgPct)
             healPct = fx.get('heal_percent_of_damage', 0) / 100
             if healPct:
-                heal = int(damageDealt * healPct)
+                heal = damageDealt * healPct # Entity.heal rounds it
                 self.heal(heal, reason=ability.name)
             verdanceGain = fx.get('gain_verdance', 0)
             if verdanceGain:
@@ -464,8 +482,8 @@ class Druid(Player): # balanced damage and speed, earth damage
                 self.heartwoodLoamEarthDamage += earthPerStack * stacksConsumed
                 gainedCrit = critPerStack * stacksConsumed
                 self.heartwoodLoamCritChance += gainedCrit
-                self._stats['Temporary']['crit_chance'] += gainedCrit
-                console.print(f"[earth]Heartwood: {ability.name} consumes {stacksConsumed} Loam! +{earthPerStack * stacksConsumed:.0f}% Earth Damage, +{gainedCrit*100:.0f}% Crit Chance until Elderbark fades.[/earth]")
+                self._tempAdd('crit_chance', gainedCrit)
+                bus.emit(Narration(f"[earth]Heartwood: {ability.name} consumes {stacksConsumed} Loam! +{earthPerStack * stacksConsumed:.0f}% Earth Damage, +{gainedCrit*100:.0f}% Crit Chance until Elderbark fades.[/earth]"))
 
             if self._ascendancy == 'Skinwalker' and 'consumes_ferocity_for_damage' in ability.tags and self.ferocity > 0:
                 fx = ability.effects.get('self', {}).get('consume_ferocity', {})
@@ -473,9 +491,9 @@ class Druid(Player): # balanced damage and speed, earth damage
                 stacksConsumed = self.ferocity
                 self.ferocity = 0
                 self._applyFerocityBonus()
-                damageDealt = int(damageDealt * (1 + (dmgPerStack * stacksConsumed)))
+                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
                 self._logDamage(f"Skinwalker Ferocity ({stacksConsumed} Stacks)", percent=dmgPerStack * stacksConsumed)
-                console.print(f"[yellow]Skinwalker: {ability.name} consumes {stacksConsumed} Ferocity for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/yellow]")
+                bus.emit(Narration(f"[yellow]Skinwalker: {ability.name} consumes {stacksConsumed} Ferocity for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/yellow]"))
 
             if self._ascendancy == 'Confluence' and 'consumes_verdance_for_damage' in ability.tags and self.verdance > 0:
                 fx = ability.effects.get('self', {}).get('consume_verdance', {})
@@ -486,15 +504,15 @@ class Druid(Player): # balanced damage and speed, earth damage
                 bonus = dmgPerStack * stacksConsumed
                 damageDealt += bonus
                 self._logDamage(f"Confluence Verdance ({stacksConsumed} Stacks)", flat=bonus)
-                console.print(f"[earth]Confluence: {ability.name} consumes {stacksConsumed} Verdance for +{bonus} Damage.[/earth]")
+                bus.emit(Narration(f"[earth]Confluence: {ability.name} consumes {stacksConsumed} Verdance for +{bonus} Damage.[/earth]"))
 
             if self._ascendancy == 'Confluence' and self.confluenceActive and 'form_adaptive' in ability.tags:
                 fx = ability.effects.get('self', {}).get('confluence_bonus', {})
                 confluencePct = fx.get('damage_percent', 0) / 100
                 if confluencePct:
-                    damageDealt = int(damageDealt * (1 + confluencePct))
+                    damageDealt = damageDealt * (1 + confluencePct)
                     self._logDamage("Confluence Fused Nature", percent=confluencePct)
-                    console.print(f"[gold1]Confluence: {ability.name} draws on your fused nature for +{int(confluencePct * 100)}% Damage![/gold1]")
+                    bus.emit(Narration(f"[gold1]Confluence: {ability.name} draws on your fused nature for +{int(confluencePct * 100)}% Damage![/gold1]"))
 
             if self._ascendancy == 'Wellspring' and 'consumes_beast_damage_pool' in ability.tags and self.wellspringBeastDamage > 0:
                 fx = ability.effects.get('self', {}).get('consume_beast_pool', {})
@@ -504,7 +522,7 @@ class Druid(Player): # balanced damage and speed, earth damage
                 bonus = int(pooled * mult)
                 damageDealt += bonus
                 self._logDamage("Wellspring Overflow", flat=bonus)
-                console.print(f"[earth]Wellspring: {ability.name} overflows {pooled} stored Damage for +{bonus}![/earth]")
+                bus.emit(Narration(f"[earth]Wellspring: {ability.name} overflows {pooled} stored Damage for +{bonus}![/earth]"))
 
             if self._ascendancy == 'Numen' and 'consumes_numen_pools' in ability.tags and (self.numenBeastDamage > 0 or self.numenThresholdDamage > 0):
                 fx = ability.effects.get('self', {}).get('consume_numen_pools', {})
@@ -515,7 +533,7 @@ class Druid(Player): # balanced damage and speed, earth damage
                 bonus = int(pooled * mult)
                 damageDealt += bonus
                 self._logDamage("Numen Overload", flat=bonus)
-                console.print(f"[earth]Numen: {ability.name} overloads {pooled} stored Damage for +{bonus}![/earth]")
+                bus.emit(Narration(f"[earth]Numen: {ability.name} overloads {pooled} stored Damage for +{bonus}![/earth]"))
 
         if self.form == 'human':
             self._gainVerdance(2)
@@ -529,7 +547,7 @@ class Druid(Player): # balanced damage and speed, earth damage
             earthBonuses.append(("Confluence", 50))
         totalEarthBonus = sum(amount for _, amount in earthBonuses)
         if damageType == 'earth' and totalEarthBonus > 0:
-            damageDealt = int(damageDealt * (1 + (totalEarthBonus / 100)))
+            damageDealt = damageDealt * (1 + (totalEarthBonus / 100))
             # bonuses are additive with each other, so each is logged as its own share of the combined multiplier
             for reason, amount in earthBonuses:
                 if amount > 0:
@@ -547,20 +565,27 @@ class Druid(Player): # balanced damage and speed, earth damage
                 damageDealt += self.numenThresholdDamage
                 self._logDamage("Numen Threshold", flat=self.numenThresholdDamage)
 
-        return damageDealt, damageType
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        return
 
-    def onHit(self, damageTaken, damageType, crit=False, attacker=None, combatManager=None):
+    def onHit(self, hit, crit = False, attacker = None, combatManager = None):
+        damageTaken = hit.damage
+        damageType = hit.primary
         if self.form == 'beast':
             self._gainVerdance(2)
             if self._ascendancy == 'Heartwood' and self.loam < self.maxLoam:
-                self.loam = min(self.maxLoam, self.loam + max(1, damageTaken // 15))
+                self.loam = min(self.maxLoam, self.loam + max(1, int(damageTaken // 15))) # loam stays a whole number
 
         if self._ascendancy == 'Confluence' and self.confluenceActive:
-            damageTaken = int(damageTaken * 1.15)
+            damageTaken = damageTaken * 1.15
             if attacker:
                 attacker._logDamage("Confluence Vulnerability", percent=0.15)
 
-        return super().onHit(damageTaken, damageType, crit, attacker, combatManager)
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        super().onHit(hit, crit, attacker, combatManager)
+        return
 
     def onHeal(self, healAmount):
         if self._ascendancy == 'Skinwalker' and self.form == 'human' and self.instinct < self.maxInstinct:
@@ -574,7 +599,7 @@ class Druid(Player): # balanced damage and speed, earth damage
             self._gainVerdance(int(healAmount * 0.10))
             if self.form == 'beast':
                 self.wellspringBeastDamage += healAmount
-                console.print(f"[earth]Wellspring: +{healAmount} Damage whilst in Beast Form (from Health gained).[/earth]")
+                bus.emit(Narration(f"[earth]Wellspring: +{healAmount} Damage whilst in Beast Form (from Health gained).[/earth]"))
 
     def onCrit(self, targets, combatManager, critDamage):
         if self._ascendancy == 'Skinwalker' and self.ferocity < self.maxFerocity:
@@ -585,9 +610,9 @@ class Druid(Player): # balanced damage and speed, earth damage
     def onCriticallyHit(self, attacker, combatManager, critDamage, damageType):
         critDamage = super().onCriticallyHit(attacker, combatManager, critDamage, damageType)
         if self._ascendancy == 'Confluence' and self.confluenceActive and self.verdance > 0:
-            retaliation = int(attacker._maxHealth * 0.005 * self.verdance)
+            retaliation = attacker._maxHealth * 0.005 * self.verdance
             if retaliation > 0:
-                console.print(f"[earth]Confluence: {attacker._name} takes {retaliation} Earth damage for critically striking you![/earth]")
+                bus.emit(Narration(f"[earth]Confluence: {attacker._name} takes {roundHalfUp(retaliation)} Earth damage for critically striking you![/earth]"))
                 attacker.damage(retaliation, 'earth')
         return critDamage
 
@@ -597,33 +622,45 @@ class Druid(Player): # balanced damage and speed, earth damage
             return True, self.critMulti
         return super().rollCritical(target, damageDealt)
 
-    def onDealDamage(self, target, targetUnit, finalDamage, damageType, evaded, armourDamagePrevented, esDamagePrevented, combatManager):
-        finalDamage = super().onDealDamage(target, targetUnit, finalDamage, damageType, evaded, armourDamagePrevented, esDamagePrevented, combatManager)
+    def onDealDamage(self, hit, target, targetUnit, evaded, armourDamagePrevented, esDamagePrevented, combatManager):
+        finalDamage = hit.damage
+        damageType = hit.primary
+        hit.damage = finalDamage
+        hit.retype(damageType)
+        super().onDealDamage(hit, target, targetUnit, evaded, armourDamagePrevented, esDamagePrevented, combatManager)
+        finalDamage = hit.damage
         if self._ascendancy == 'Wellspring' and esDamagePrevented > 0 and target.energyShield <= 0 and target.maxEnergyShield > 0:
             gain = 0.01 * (target.maxEnergyShield / 5)
             self.wellspringFormEffectBonus += gain
             self._applyFormBonuses()
-            console.print(f"[earth]Wellspring: Shattered {target._name}'s Energy Shield! +{gain*100:.1f}% Form Effect for the rest of combat.[/earth]")
-        return finalDamage
+            bus.emit(Narration(f"[earth]Wellspring: Shattered {target._name}'s Energy Shield! +{gain*100:.1f}% Form Effect for the rest of combat.[/earth]"))
+        hit.damage = finalDamage
+        return
 
-    def onAfterMitigation(self, attacker, finalDamage, damageType, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager):
-        finalDamage = super().onAfterMitigation(attacker, finalDamage, damageType, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager)
+    def onAfterMitigation(self, hit, attacker, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager):
+        finalDamage = hit.damage
+        damageType = hit.primary
+        hit.damage = finalDamage
+        hit.retype(damageType)
+        super().onAfterMitigation(hit, attacker, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager)
+        finalDamage = hit.damage
         if self._ascendancy == 'Numen' and not evaded:
             if self.form == 'human' and armourDamagePrevented > 0:
-                gain = min(self.maxEnergyShield - self.energyShield, armourDamagePrevented)
+                gain = min(self.maxEnergyShield - self.energyShield, roundHalfUp(armourDamagePrevented)) # energy shield is a whole-number pool
                 if gain > 0:
                     self._stats['energy_shield'] += gain
-                    console.print(f"[earth]Numen: {armourDamagePrevented} damage prevented by Armour regenerates {gain} Energy Shield.[/earth]")
+                    bus.emit(Narration(f"[earth]Numen: {roundHalfUp(armourDamagePrevented)} damage prevented by Armour regenerates {gain} Energy Shield.[/earth]"))
             elif self.form == 'beast' and esDamagePrevented > 0:
                 self.numenBeastDamage += esDamagePrevented
-                console.print(f"[earth]Numen: {esDamagePrevented} damage mitigated by Energy Shield becomes bonus Damage whilst in Beast Form.[/earth]")
+                bus.emit(Narration(f"[earth]Numen: {esDamagePrevented} damage mitigated by Energy Shield becomes bonus Damage whilst in Beast Form.[/earth]"))
 
             totalPrevented = armourDamagePrevented + esDamagePrevented
             if preMitigationDamage > 0 and (totalPrevented / preMitigationDamage) > 0.5:
                 bonus = int(preMitigationDamage * 0.2)
                 self.numenThresholdDamage += bonus
-                console.print(f"[earth]Numen: Prevented over 50% of an incoming hit! +{bonus} Damage for the rest of combat.[/earth]")
-        return finalDamage
+                bus.emit(Narration(f"[earth]Numen: Prevented over 50% of an incoming hit! +{bonus} Damage for the rest of combat.[/earth]"))
+        hit.damage = finalDamage
+        return
 
     def onKill(self, entity=None, attackData=None, combatManager=None):
         super().onKill()
@@ -642,7 +679,7 @@ class Druid(Player): # balanced damage and speed, earth damage
             if healPct:
                 heal = int(self._maxHealth * healPct)
                 self.heal(heal, reason=ability.name)
-                console.print(f"[class_druid]{ability.name} claims its due! Healed {heal} HP.[/class_druid]")
+                bus.emit(Narration(f"[class_druid]{ability.name} claims its due! Healed {heal} HP.[/class_druid]"))
 
             regenFx = onKillFx.get('regeneration')
             if regenFx and combatManager:
@@ -654,58 +691,29 @@ class Druid(Player): # balanced damage and speed, earth damage
         return {}
 
     def onCombatEnd(self):
-        self.form = 'human'
-        self.verdance = 0
-        self.formEffect = 1.0
         for k in self.formBonuses:
             self.formBonuses[k] = 0
-        self.formEarthDamage = 0
-        self.verdanceHpRegen = 0
-        self.verdanceArmour = 0
-        self.verdanceDR = 0
-        self.verdanceEarthDamage = 0
 
-        self.root = 0
-        self.elderbarkActive = False
-        self.elderbarkTurns = 0
-        self.elderbarkThorns = 0
-        self.loam = 0
-        self.heartwoodLoamEarthDamage = 0
-        self.heartwoodLoamCritChance = 0
 
-        self.ferocity = 0
-        self.ferocityCritChance = 0
-        self.ferocityCritMulti = 0
-        self.instinct = 0
-        self.instinctHealAccum = 0
-        self.skinwalkerInstinctDR = 0
-        self.skinwalkerInstinctRegen = 0
-
-        self.flux = 0
-        self.confluenceActive = False
         if 'Switch Form' in self._abilities:
             self._abilities['Switch Form'].cooldown = 0
 
-        self.wellspringBeastDamage = 0
-        self.bloomActive = False
-        self.wellspringFormEffectBonus = 0
 
-        self.numenBeastDamage = 0
-        self.numenThresholdDamage = 0
-
-        super().onCombatEnd() # zeroes every Temporary stat, must run after the resets above
+        super().onCombatEnd() # resets the combat values above, then drops the combat modifiers
 
     def _recalculateStats(self, doPrint=True, inCombat=False):
+        healthBefore = self._health
         super()._recalculateStats(doPrint, inCombat)
 
         if self._ascendancy == 'Wellspring':
             esToHp = self.maxEnergyShield
             if esToHp > 0:
                 self._maxHealth += esToHp
+                self._health = min(healthBefore, self._maxHealth)
                 self._stats['max_energy_shield'] = 0
                 self._stats['energy_shield'] = 0
                 if doPrint:
-                    console.print(f"[earth]Wellspring: Converted {esToHp} Energy Shield into Max Health.[/earth]")
+                    bus.emit(Narration(f"[earth]Wellspring: Converted {esToHp} Energy Shield into Max Health.[/earth]"))
 
         elif self._ascendancy == 'Numen':
             if self.form == 'human':
@@ -768,9 +776,7 @@ class Druid(Player): # balanced damage and speed, earth damage
     }
 
     def _removeOldAscendancy(self) -> bool:
-        delta = self.ASCENDANCY_DELTAS.get(self._ascendancy)
-        if delta:
-            self._applyStatDelta(delta, sign=-1)
+        super()._removeOldAscendancy()
         if self._ascendancy == 'Confluence' and 'Switch Form' in self._abilities:
             self._abilities['Switch Form'].cooldown = 0
         return True
@@ -780,7 +786,7 @@ class Druid(Player): # balanced damage and speed, earth damage
             return
         self._ascendancy = ascendancy
         self.ascendancyDescription = DRUID_DESCRIPTIONS[ascendancy]
-        self._applyStatDelta(self.ASCENDANCY_DELTAS[ascendancy], sign=1)
+        self._applyAscendancy(ascendancy)
         self.gainClassAbilities(True)
         self._applyFormBonuses()
         self._recalculateStats()

@@ -1,9 +1,10 @@
 import time
-
+from copy import deepcopy
+from typing import Any, Dict
 from ..entities import Entity, ELEMENTAL_RES, DIVINE_RES, OTHERWORLD_RES, ALL_RES, SIGIL_SLOTS
 from ..styles import (
-    console, displayLevelUp, pause,
-    formatEffectsDetailed, formatAbilityCost, clearScreen, printHeader,
+    console, pause,
+    clearScreen, printHeader,
     printSeparator, printWarning, printSuccess, formatRarity,
     createEquipmentStoragePages, stepPage, selectFromNumberedList,
     checkGlobalCommand
@@ -14,6 +15,11 @@ from ..items.blankCraftingSets import CRAFTING_SETS, rollCraftingTable, buildCur
 from ..runeDrops import getRuneObject
 from ..crafting.base import CraftOutcome
 from ..difficulty import getActiveDifficulty
+from ..stats import registryKey
+from ..events.bus import bus
+from ..events.worldEvents import LevelReached, BlankItemRevealed, RuneUsed
+from ..events.progressionEvents import XpGained, MaxLevelReached, LevelUp, AbilityLearned
+from scripts.input.inputProvider import ask
 
 def _abilityChanged(old, new) -> bool:
     return (
@@ -30,7 +36,15 @@ def _abilityChanged(old, new) -> bool:
         old.description != new.description
     )
 
+KEEP = object() # in ASCENDANCY_COMBAT_VALUES: this ascendancy leaves the value alone when combat ends
+
 class Player(Entity):
+    # What a class's own state starts as, in one place instead of spread over __init__ and onCombatEnd. A value is a plain default, copied for every
+    # player so a dict or list is never shared, or a function taking the player, for a default that depends on the player.
+    INIT_VALUES: Dict[str, Any] = {}      # set once when the player is made
+    COMBAT_VALUES: Dict[str, Any] = {}    # also set when the player is made, and set again whenever combat ends
+    ASCENDANCY_COMBAT_VALUES: Dict[str, Dict[str, Any]] = {} # per ascendancy, replaces the COMBAT_VALUES entry, or is KEEP to skip it
+
     def __init__(self, name: str, health: int = 50, damage: int = 5, baseCritChance: float = 0.05, baseCritMulti: float = 1.5, damageType: str = "physical", speed: float = 1.0, /,
                  *, className: str = None, classDescription: str = "Basic Player", ascendancy = None, ascendancyDescription: str = None):
         super().__init__(health, damage, baseCritChance, baseCritMulti, damageType, speed, name, className)
@@ -44,6 +58,7 @@ class Player(Entity):
         self._questBoard = None
         self._accountId: str = None
         self.gainClassAbilities()
+        self._reInit()
 
     def serialise(self):
         temp = super().serialise()
@@ -72,7 +87,27 @@ class Player(Entity):
         console.print("[bold red]YOU HAVE DIED[/bold red]")
         console.print("[bold red]" + "="*25 + "[/bold red]\n")
         return True
-    
+
+    def _applyDefaults(self, table: Dict[str, Any], overrides: Dict[str, Any] = None):
+        for name, value in table.items():
+            if overrides and name in overrides:
+                value = overrides[name]
+            if value is KEEP:
+                continue
+            setattr(self, name, value(self) if callable(value) else deepcopy(value))
+        for name, value in (overrides or {}).items(): # an ascendancy can add something the base table doesn't have
+            if name not in table and value is not KEEP:
+                setattr(self, name, value(self) if callable(value) else deepcopy(value))
+
+    def _reInit(self):
+        """puts all of the class's own state back to how a new player has it"""
+        self._applyDefaults(self.INIT_VALUES)
+        self._resetCombat()
+
+    def _resetCombat(self):
+        """puts everything that belongs to one combat back to its default"""
+        self._applyDefaults(self.COMBAT_VALUES, self.ASCENDANCY_COMBAT_VALUES.get(self._ascendancy))
+
     def __rich__(self):
         return self.__str__()
 
@@ -81,7 +116,7 @@ class Player(Entity):
 
     def gainExperience(self, amount: int):
         self._xp += amount
-        console.print(f"[xp]Gained {amount} XP.[/xp] [dim]Total XP: {self._xp} / {self._xpToNextLevel}[/dim]")
+        bus.emit(XpGained(self, amount, self._xp, self._xpToNextLevel))
 
         while self._xp >= self._xpToNextLevel:
             if self._level >= self._maxLevel:
@@ -101,15 +136,13 @@ class Player(Entity):
             self.consumable.updateValue(self._level)
 
             if self._level == self._maxLevel:
-                console.print("[gold1]Congratulations! You have reached the maximum level![/gold1]")
-            self._recalculateStats(False) # displayLevelUp below covers the level-up screen - avoid _recalculateStats' own doPrint dump+pause too
-            displayLevelUp(self)
+                bus.emit(MaxLevelReached(self))
+            self._recalculateStats(False) # the LevelUp event covers the level-up screen - avoid _recalculateStats' own doPrint dump+pause too
+            bus.emit(LevelUp(self))
             shownAbilityBanner = self.gainClassAbilities(True)
             self._health = self._maxHealth
             self._stamina = self._maxStamina
-            questBoard = getattr(self, '_questBoard', None)
-            if questBoard is not None:
-                questBoard.notifyEvent('level_reached', level=self._level)
+            bus.emit(LevelReached(self, self._level))
             if not shownAbilityBanner: # ability banners already pause on their own - avoid a redundant blank prompt
                 pause()
 
@@ -136,25 +169,7 @@ class Player(Entity):
             self._abilities[name] = resolved
 
             if levelUp and (isNew or isUpgrade): # won't print on deserialising or on init
-                title = "CLASS ABILITY LEARNED" if isNew else "ABILITY UPGRADED"
-                emoji = "🌟" if isNew else "⬆️"
-                spacer = " " if isNew else "  " # the up-arrow emoji renders double-width in most terminals, swallowing a single trailing space
-                colour = "gold1" if isNew else "cyan"
-                console.print(f"\n[bold]{'='*50}[/bold]")
-                console.print(f"[{colour}]{emoji}{spacer}{title}: {name} {emoji}[/{colour}]")
-                console.print(f"[bold]{'='*50}[/bold]")
-                if resolved.damageType:
-                    damageTypeFormatted = f" [{resolved.damageType}]{resolved.damageType.title()}[/{resolved.damageType}]"
-                    console.print(f"[cyan]Base Damage:[/cyan] {resolved.baseDamage} [dim]+ {resolved.damageScaling*100:.0f}% of your damage[/dim] ({damageTypeFormatted})")
-                if resolved.healBase or resolved.healPercent:
-                    console.print(f"[heal]Heal:[/heal] {resolved.healBase} [dim]+ {resolved.healPercent*100:.0f}% of your Max HP[/dim]")
-                console.print(f"[cyan]Cooldown:[/cyan] {resolved.maxCooldown} turns")
-                costStr = formatAbilityCost(resolved.resources, resolved.staminaCost)
-                if costStr != "-":
-                    console.print(f"[cyan]Cost:[/cyan] {costStr}")
-                for line in formatEffectsDetailed(resolved.effects):
-                    console.print(f"[buff]- {line}[/buff]")
-                console.print(f"[bold]{'='*50}[/bold]\n")
+                bus.emit(AbilityLearned(self, name, resolved, isNew))
                 pause()
                 shownAny = True
 
@@ -174,6 +189,8 @@ class Player(Entity):
                 self.removeAbility(abilityName, doPrint=False)
 
     def onCombatEnd(self):
+        """class overrides do whatever reads the combat's state first (end-of-combat heals and so on), then call super(), which resets it"""
+        self._resetCombat()
         for a in self._abilities.values():
             a.cooldown = 0
         self._stamina = self._maxHealth
@@ -192,9 +209,18 @@ class Player(Entity):
         self._stats['Bonuses']['item_quantity'] += difficulty.getLootQuantityBonus()
         self._stats['Bonuses']['enemy_quantity'] += difficulty.getEnemyQuantityBonus()
 
-    def _applyStatDelta(self, delta: dict, sign: int = 1):
+    def _applyStatDelta(self, delta: dict, sign: int = 1, source: str = None):
+        """Applies a table of stat changes. With a source, entries for Permanent stat block go onto ModifierStack under source instead.
+        Every other entry changes an attribute directly."""
         for path, amount in delta.items():
             parts = path.split('.')
+            if source and parts[:2] == ['_stats', 'Permanent']:
+                stat = registryKey(parts[2])
+                if sign > 0:
+                    self.modifiers.set(source, stat, amount)
+                else:
+                    self.modifiers.remove(source, stat)
+                continue
             target = self
             for p in parts[:-1]:
                 target = target[p] if isinstance(target, dict) else getattr(target, p)
@@ -204,10 +230,18 @@ class Player(Entity):
             else:
                 setattr(target, leaf, getattr(target, leaf) + amount * sign)
 
+    def _applyAscendancy(self, ascendancy: str):
+        self._applyStatDelta(self.ASCENDANCY_DELTAS[ascendancy], sign=1, source=f'ascendancy:{ascendancy}')
+
     def _removeOldAscendancy(self) -> bool:
-        """never run super(), always return true"""
-        console.print(f"[warning]No 'removeOldAscendancy()' function for {self.className}")
-        return False
+        """takes current ascendancy's stat changes away. classes that do more override, call super() first, then return result"""
+        if not hasattr(self, 'ASCENDANCY_DELTAS'):
+            console.print(f"[warning]No ascendancy stat changes defined for {self.className}")
+            return False
+        delta = self.ASCENDANCY_DELTAS.get(self._ascendancy)
+        if delta:
+            self._applyStatDelta(delta, sign=-1, source=f'ascendancy:{self._ascendancy}')
+        return True
 
     def updateAscendancy(self, ascendancy: str) -> bool:
         """always run super() before updating"""
@@ -245,7 +279,7 @@ class Player(Entity):
             console.print("[dim]3.[/dim] [orange1]Compare Equipment[/orange1]")
             console.print("[dim]4.[/dim] [thistle1]Reveal Blank Items[/thistle1]")
 
-            choice = console.input("\n[bold cyan]>[/bold cyan] ").strip()
+            choice = ask("\n[bold cyan]>[/bold cyan] ").strip()
             checkGlobalCommand(choice)
 
             try:
@@ -292,7 +326,7 @@ class Player(Entity):
                 countLabel = f"[dim]({count} in storage)[/dim]" if count else "[dim](none in storage)[/dim]"
                 console.print(f"[cyan]{i}.[/cyan] {slot.capitalize()} {countLabel}")
 
-            choice = console.input("\n[cyan]Choose a slot to equip (0 to cancel):[/cyan]\n> ").strip()
+            choice = ask("\n[cyan]Choose a slot to equip (0 to cancel):[/cyan]\n> ").strip()
             if choice == '0':
                 return
             try:
@@ -330,7 +364,7 @@ class Player(Entity):
             if totalPages > 1:
                 prompt += ", N for next page, P for previous page"
             prompt += "):[/cyan]\n> "
-            choice = console.input(prompt).strip().lower()
+            choice = ask(prompt).strip().lower()
 
             newPage = stepPage(currentPage, totalPages, choice)
             if newPage is not None:
@@ -360,7 +394,7 @@ class Player(Entity):
                 for i, s in enumerate(unlockedSlots, 1):
                     equipped = self._equipment[s]
                     console.print(f"[cyan]{i}.[/cyan] {equipped.name}")
-                replaceChoice = console.input("\n[cyan]Choose a sigil slot (0 to cancel):[/cyan]\n> ").strip()
+                replaceChoice = ask("\n[cyan]Choose a sigil slot (0 to cancel):[/cyan]\n> ").strip()
                 if replaceChoice == '0':
                     return
                 try:
@@ -381,7 +415,7 @@ class Player(Entity):
         if self._equipment[targetSlot]:
             current = self._equipment[targetSlot]
             console.print(f"\n{equipment.compareTo(current)}")
-            confirm = console.input("\n[cyan]Equip this item? (y/n):[/cyan] ").strip().lower()
+            confirm = ask("\n[cyan]Equip this item? (y/n):[/cyan] ").strip().lower()
             if confirm != 'y':
                 return
 
@@ -420,7 +454,7 @@ class Player(Entity):
             return
 
         slot, equipment = equippedSlots[index]
-        confirm = console.input(f"\n[warning]Unequip {equipment.name}? (y/n):[/warning] ").strip().lower()
+        confirm = ask(f"\n[warning]Unequip {equipment.name}? (y/n):[/warning] ").strip().lower()
         if confirm == 'y':
             unequipped = self.unequip(slot)
             if unequipped:
@@ -496,9 +530,7 @@ class Player(Entity):
             clearScreen()
             console.print(f"\n[bold thistle1]The item reveals itself as a {table['displayName']} item![/bold thistle1]")
             console.print(f"[dim]{table['description']}[/dim]")
-            questBoard = getattr(self, '_questBoard', None)
-            if questBoard is not None:
-                questBoard.notifyEvent('blank_item_revealed')
+            bus.emit(BlankItemRevealed(self))
             pause()
 
         tableKey = getattr(item, 'blankTableKey', None)
@@ -524,14 +556,14 @@ class Player(Entity):
             console.print("  [dim]G.[/dim] Finish with a Gamble (apply the Destabilisation Rune)")
             console.print("  [dim]0.[/dim] Leave crafting (your hand is saved, come back anytime)")
 
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
 
             if choice == '0':
                 return
 
             if choice.lower() == 's':
-                confirm = console.input("\n[cyan]Lock the item in safely? This ends crafting with no risk. (y/n):\n>[/cyan] ").strip().lower()
+                confirm = ask("\n[cyan]Lock the item in safely? This ends crafting with no risk. (y/n):\n>[/cyan] ").strip().lower()
                 if confirm == 'y':
                     item.maxEntropy = 0
                     item._generateName()
@@ -548,15 +580,13 @@ class Player(Entity):
                     printWarning("No Destabilisation Rune in this hand!")
                     pause()
                     continue
-                confirm = console.input("\n[dark_red bold]Destabilise the item now? This rolls the real outcome table - there's a real chance of a brick. (y/n):[/dark_red bold]\n> ").strip().lower()
+                confirm = ask("\n[dark_red bold]Destabilise the item now? This rolls the real outcome table - there's a real chance of a brick. (y/n):[/dark_red bold]\n> ").strip().lower()
                 if confirm != 'y':
                     continue
                 entry = destabEntries[0]
                 rune = getRuneObject(entry['category'], entry['runeType'])
                 result = rune.apply(item, self)
-                questBoard = getattr(self, '_questBoard', None)
-                if questBoard is not None:
-                    questBoard.notifyEvent('rune_used', category=entry['category'], runeType=entry['runeType'])
+                bus.emit(RuneUsed(self, entry['category'], entry['runeType']))
                 item.update()
                 item._generateName()
                 self._recalculateStats(False)
@@ -586,7 +616,7 @@ class Player(Entity):
 
             console.print(f"\n[yellow]Applying:[/yellow] {rune.name}")
             console.print(f"[dim]{rune.description}[/dim]")
-            confirmApply = console.input("\n[cyan]Confirm? (y/n):\n>[/cyan] ").strip().lower()
+            confirmApply = ask("\n[cyan]Confirm? (y/n):\n>[/cyan] ").strip().lower()
             if confirmApply != 'y':
                 continue
 
@@ -600,8 +630,6 @@ class Player(Entity):
                 entry['count'] -= 1
                 if entry['count'] <= 0:
                     hand.remove(entry)
-                questBoard = getattr(self, '_questBoard', None)
-                if questBoard is not None:
-                    questBoard.notifyEvent('rune_used', category=entry['category'], runeType=entry['runeType'])
+                bus.emit(RuneUsed(self, entry['category'], entry['runeType']))
             pause()
 

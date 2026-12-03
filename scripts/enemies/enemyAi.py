@@ -1,13 +1,15 @@
 import subprocess
 import json
 import random
-from os.path import dirname, abspath, join
 from ..entities import Entity
+from ..abilities import EnemyAbility
 from ..styles import console
+from ..paths import rootPath
+from ..mathUtils import roundHalfUp
+from ..events.bus import bus
+from ..events.events import Narration
 
-_HERE = dirname(abspath(__file__))
-_KORUS_ROOT = dirname(dirname(_HERE))
-_AI_EXE = join(_KORUS_ROOT, "tools", "korus_enemy_ai.exe")
+_AI_EXE = rootPath("tools", "korus_enemy_ai.exe")
 
 class EnemyAI:
     def __init__(self, enemy: Entity):
@@ -56,8 +58,8 @@ class EnemyAI:
 
             actions.append({
                 "id": ability.name,
-                "category": ability.category,
-                "damage": ability.calculateDamage(self._enemy._damage) if ability.isDamaging else 0,
+                "category": ability.category if isinstance(ability, EnemyAbility) else "ability", # the Rust AI only knows attack/ability/heal; a player-style Ability (e.g. granted by a mythic item) uses 'damage', 'buff' etc.
+                "damage": roundHalfUp(ability.calculateDamage(self._enemy._damage)) if ability.isDamaging else 0, # the Rust AI reads this as an i32, so it must be a whole number
                 "damageType": ability.damageType or self._enemy._damageType,
                 "cost": {},
                 "effects": rustEffects,
@@ -102,7 +104,7 @@ class EnemyAI:
         healAmount = int(enemy._maxHealth * 0.10)
         selfCost = int(healAmount * 0.5)
 
-        console.print(f"\n[ability]{enemy._name}[/ability] channels a healing surge into [bold]{ally._name}[/bold]!")
+        bus.emit(Narration(f"\n[ability]{enemy._name}[/ability] channels a healing surge into [bold]{ally._name}[/bold]!"))
         ally.heal(healAmount, reason="Basic Heal")
         enemy.damage(selfCost, 'true')
 
@@ -110,7 +112,7 @@ class EnemyAI:
     def _useAbility(self, ability, player: Entity, combatManager):
         enemy = self._enemy
 
-        console.print(f"\n[ability]{enemy._name}[/ability] uses [bold]{ability.name}[/bold]!")
+        bus.emit(Narration(f"\n[ability]{enemy._name}[/ability] uses [bold]{ability.name}[/bold]!"))
 
         primaryTarget = enemy
         healRecipients = [enemy]
@@ -146,7 +148,7 @@ class EnemyAI:
 
     def _useConsumable(self):
         enemy = self._enemy
-        console.print(f"\n[ability]{enemy._name}[/ability] uses [bold]{enemy.consumable.name}[/bold]!")
+        bus.emit(Narration(f"\n[ability]{enemy._name}[/ability] uses [bold]{enemy.consumable.name}[/bold]!"))
         enemy.useConsumable()
 
     # -- turn-level static method -- #
@@ -214,7 +216,7 @@ class EnemyAI:
             if not isDamaging:
                 continue
             result.append({
-                "damage":     ability.calculateDamage(player._damage),
+                "damage":     roundHalfUp(ability.calculateDamage(player._damage)), # i32 on the Rust side, see above
                 "damageType": ability.damageType or player._damageType,
             })
         return result
@@ -230,11 +232,11 @@ class EnemyAI:
                 timeout=2
             )
             if result.returncode != 0:
-                console.print(f"[warning][AI Engine Error] {result.stderr.strip()}[/warning]")
+                bus.emit(Narration(f"[warning][AI Engine Error] {result.stderr.strip()}[/warning]"))
                 return None
             return json.loads(result.stdout.strip())
         except (subprocess.TimeoutExpired, json.JSONDecodeError, FileNotFoundError) as e:
-            console.print(f"[warning][AI Engine Failed: {e}] Falling back to basic attacks[/warning]")
+            bus.emit(Narration(f"[warning][AI Engine Failed: {e}] Falling back to basic attacks[/warning]"))
             return None
         
     @staticmethod
@@ -244,7 +246,7 @@ class EnemyAI:
             'holy', 'dark', 'arcane', 'psychic', 'ethereal', 'chaos'
         ]
         return {
-            dt: res
+            dt: roundHalfUp(res) # i32 on the Rust side, and resistances can end up as floats
             for dt in damageTypes
             if (res := player._stats['Resistances'].get(dt, 0)) != 0
         }

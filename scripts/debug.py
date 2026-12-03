@@ -1,5 +1,6 @@
 from .items.items import RESOURCES, ItemRarity
 from .items.equipment import Equipment
+from .items.equipmentFactory import EquipmentFactory
 from .abilities import CLASS_ABILITIES
 from scripts.crafting.base import CraftingItem
 from scripts.crafting.chaosRune import CHAOS_RUNES
@@ -18,6 +19,7 @@ from .styles import (
     printSuccess, printWarning, printError, formatRarity
 )
 from typing import Dict
+from scripts.input.inputProvider import ask
 
 def getAllRunes() -> Dict[str, str]: # make get runes/crafting debug: 100 of each rune
     """Get all available runes"""
@@ -58,7 +60,7 @@ class Debugger:
             console.print("[dim]0.[/dim] Exit")
             console.print("[dim]1.[/dim] View Item Names")
             console.print("\n[cyan]Otherwise type item to give[/cyan]")
-            choice = console.input("> ").strip().lower()
+            choice = ask("> ").strip().lower()
             if choice == "0":
                 break
             elif choice == "1":
@@ -68,7 +70,7 @@ class Debugger:
                 pause()
             else:
                 if choice in list(RESOURCES.keys()):
-                    amount = console.input("[cyan]How much?[/cyan]\n> ").strip()
+                    amount = ask("[cyan]How much?[/cyan]\n> ").strip()
                     try:
                         amount = int(amount)
                         if amount > 0:
@@ -90,7 +92,7 @@ class Debugger:
             console.print("[dim]0.[/dim] Exit")
             console.print("[dim]1.[/dim] View Item Names")
             console.print("\n[cyan]Otherwise type item to remove[/cyan]")
-            choice = console.input("> ").strip().lower()
+            choice = ask("> ").strip().lower()
             if choice == "0":
                 break
             elif choice == "1":
@@ -106,7 +108,7 @@ class Debugger:
                         continue
                     currentAmount = self.game.player._inventory[choice]
                     console.print(f"[cyan]Current amount:[/cyan] {currentAmount}")
-                    amount = console.input("[cyan]How much? (type 'all' to remove all)[/cyan]\n> ").strip()
+                    amount = ask("[cyan]How much? (type 'all' to remove all)[/cyan]\n> ").strip()
                     if amount.lower() == "all":
                         self.game.player.removeItem(choice, currentAmount)
                         printSuccess(f"Removed all {choice}")
@@ -134,7 +136,7 @@ class Debugger:
             console.print("\n[bold cyan]=== Choose Slot ===[/bold cyan]")
             for i, slot in SLOTS.items():
                 console.print(f"  [cyan]{i}.[/cyan] {slot}")
-            choice = console.input("> ").strip()
+            choice = ask("> ").strip()
             try:
                 choice = int(choice)
                 if choice in SLOTS:
@@ -144,7 +146,7 @@ class Debugger:
             return "weapon"
 
         def _chooseLevel() -> int:
-            level = console.input("[cyan]What level item do you want to create? (default 1)[/cyan]\n> ").strip()
+            level = ask("[cyan]What level item do you want to create? (default 1)[/cyan]\n> ").strip()
             try:
                 level = int(level)
                 if level > 0:
@@ -158,7 +160,7 @@ class Debugger:
             for i, rarity in RARITIES.items():
                 rarityName = formatRarity(rarity.value, rarity.value)
                 console.print(f"  [cyan]{i}.[/cyan] {rarityName}")
-            choice = console.input("> ").strip()
+            choice = ask("> ").strip()
             try:
                 choice = int(choice)
                 if choice in RARITIES:
@@ -172,7 +174,7 @@ class Debugger:
             printHeader("Equipment Spawner - Debug")
             console.print("[dim]0.[/dim] Exit")
             console.print("[dim]1.[/dim] Begin Item Creation")
-            choice = console.input("> ").strip()
+            choice = ask("> ").strip()
             if choice == "0":
                 break
             else:
@@ -182,9 +184,9 @@ class Debugger:
                 level = _chooseLevel()
                 rarity = _chooseRarity()
                 if rarity == ItemRarity.BLANK:
-                    equipment = Equipment._generateBlankEquipmentPiece(level, slot, self.game.player.className, self.game.player._name)
+                    equipment = EquipmentFactory.createBlank(level, slot, self.game.player.className, self.game.player._name)
                 else:
-                    equipment = Equipment._generateEquipmentPiece(level, slot, rarity, self.game.player.className, self.game.player._name)
+                    equipment = EquipmentFactory.create(level, slot, rarity, self.game.player.className, self.game.player._name)
                 self.game.player.addEquipmentToStorage(equipment)
                 equipName = formatRarity(equipment.name, equipment.rarity.value)
                 console.print(f"\n[success]Generated equipment![/success]")
@@ -198,7 +200,7 @@ class Debugger:
         while True:
             clearScreen()
             printHeader("Give XP - Debug")
-            amount = console.input("[dim]0.[/dim] Exit\n[cyan]Otherwise type xp amount[/cyan]\n> ").strip()
+            amount = ask("[dim]0.[/dim] Exit\n[cyan]Otherwise type xp amount[/cyan]\n> ").strip()
             try:
                 amount = int(amount)
                 if amount == 0:
@@ -220,7 +222,7 @@ class Debugger:
         while True:
             clearScreen()
             printHeader("Give Gold - Debug")
-            amount = console.input("[dim]0.[/dim] Exit\n[cyan]Otherwise type gold amount[/cyan]\n> ").strip()
+            amount = ask("[dim]0.[/dim] Exit\n[cyan]Otherwise type gold amount[/cyan]\n> ").strip()
             try:
                 amount = int(amount)
                 if amount == 0:
@@ -242,7 +244,7 @@ class Debugger:
         while True:
             clearScreen()
             printHeader("Change Area Level - Debug")
-            level = console.input("[dim]0.[/dim] Exit\n[cyan]Otherwise type positive integer to change area level[/cyan]\n> ").strip()
+            level = ask("[dim]0.[/dim] Exit\n[cyan]Otherwise type positive integer to change area level[/cyan]\n> ").strip()
             try:
                 level = int(level)
                 if level > 0:
@@ -272,7 +274,7 @@ class Debugger:
         while True:
             clearScreen()
             printHeader("Set Player Level - Debug")
-            level = console.input("What level do you want to be set to?\n[cyan]>[/cyan] ").strip()
+            level = ask("What level do you want to be set to?\n[cyan]>[/cyan] ").strip()
             try:
                 level = int(level)
                 if level < 0:
@@ -299,7 +301,7 @@ class Debugger:
             console.print(f"[bold green]Current Player Level: {player._level}. You cannot select a choice under your current level.[/bold green]")
 
             try:
-                level = int(console.input("\n[cyan bold]What level do you want to simulate progression until?[/cyan bold] [dim](0 to cancel)[dim]\n[cyan]>[/cyan] "))
+                level = int(ask("\n[cyan bold]What level do you want to simulate progression until?[/cyan bold] [dim](0 to cancel)[dim]\n[cyan]>[/cyan] "))
 
                 if level == 0:
                     break
@@ -328,7 +330,7 @@ class Debugger:
                 console.print("[dim]0.[/dim] Exit")
                 console.print("[dim]1.[/dim] View Commands")
                 console.print("\n[cyan]Type a command to use it[/cyan]")
-                choice = console.input("> ").strip()
+                choice = ask("> ").strip()
                 if choice == "0":
                     break
                 elif choice == "1":

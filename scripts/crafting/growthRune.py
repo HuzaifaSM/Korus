@@ -2,6 +2,7 @@ from .base import CraftingItem, CraftOutcome, CraftResult
 from scripts.items.affixes import rollAffix, Affix, resolveAffixPoolKey
 import random
 from typing import Dict
+from ..stats import STATS
 
 class BaseGrowthRune(CraftingItem):
     affixesToAdd: int = 1
@@ -18,28 +19,7 @@ class BaseGrowthRune(CraftingItem):
         rune.affixesToAdd = data.get('affixesToAdd', 1)
         return rune
 
-    def getRandomEmptySlot(self, item):
-        emptyPrefixes = [s for s in item.prefixSlots if s.isEmpty]
-        emptySuffixes = [s for s in item.suffixSlots if s.isEmpty]
-        allEmpty = emptyPrefixes + emptySuffixes
-        if not allEmpty:
-            return None
-        
-        return random.choice(allEmpty)
-
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
-        
-        if self.minItemLevel is not None:
-            if item.level < self.minItemLevel:
-                return CraftResult(
-                    outcome=CraftOutcome.NO_EFFECT,
-                    message='Item level is too low'
-                )
+    def craft(self, item, player=None) -> CraftResult:
 
         if item.allSlotsFilled:
             return CraftResult(
@@ -82,11 +62,7 @@ class BaseGrowthRune(CraftingItem):
                 continue # pool exhausted, safe fail
 
             slot.affix = affix
-            if affix.stat == 'durability':
-                if affix.isFlat:
-                    item.durability += affix.value
-                else:
-                    item.durability = int(item.durability * (1 + (affix.value / 100)))
+            STATS.affixAdded(item, affix)
             added += 1
             addedAffixes.append(affix)
 
@@ -187,11 +163,7 @@ class PrefixGrowthRune(BaseGrowthRune):
     successEntropy = 0.07
     dropWeight = 280
 
-    def getRandomEmptySlot(self, item):
-        emptyPrefixes = [s for s in item.prefixSlots if s.isEmpty]
-        if not emptyPrefixes:
-            return None
-        return random.choice(emptyPrefixes)
+    emptySlotKind = 'prefix'
 
 class GreaterPrefixGrowthRune(PrefixGrowthRune):
     name = '[medium_spring_green]Greater Prefix Growth Rune[/medium_spring_green]'
@@ -219,11 +191,7 @@ class SuffixGrowthRune(BaseGrowthRune):
     successEntropy = 0.07
     dropWeight = 280
 
-    def getRandomEmptySlot(self, item):
-        emptySuffixes = [s for s in item.suffixSlots if s.isEmpty]
-        if not emptySuffixes:
-            return None
-        return random.choice(emptySuffixes)
+    emptySlotKind = 'suffix'
 
 class GreaterSuffixGrowthRune(SuffixGrowthRune):
     name = '[medium_spring_green]Greater Suffix Growth Rune[/medium_spring_green]'
@@ -250,12 +218,8 @@ class OverflowingGrowthRune(BaseGrowthRune):
     successEntropy = 0.25
     dropWeight = 125
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message="Item cannot be modified",
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
         if item.level < self.minItemLevel:
             return CraftResult(
                 outcome=CraftOutcome.NO_EFFECT,
@@ -270,7 +234,7 @@ class OverflowingGrowthRune(BaseGrowthRune):
         addedAffixes = []
         failedAttempts = 0
 
-        while not item.allSlotsFilled and failedAttempts < 5:
+        while item.emptySlots() and failedAttempts < 5: # allSlotsFilled is a cache that only update() refreshes, so it never noticed the slots filling up
             slot = self.getRandomEmptySlot(item)
             equipType = resolveAffixPoolKey(item)
             affixType = 'prefixes' if slot.kind == 'prefix' else 'suffixes'
@@ -296,11 +260,7 @@ class OverflowingGrowthRune(BaseGrowthRune):
                 continue
 
             slot.affix = affix
-            if affix.stat == 'durability':
-                if affix.isFlat:
-                    item.durability += affix.value
-                else:
-                    item.durability = int(item.durability * (1 + (affix.value / 100)))
+            STATS.affixAdded(item, affix)
 
             addedAffixes.append(affix)
 

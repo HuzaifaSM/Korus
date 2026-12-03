@@ -1,13 +1,15 @@
 from typing import Dict, Optional
 from .station import Station
 from ..items.items import ItemRarity
-from ..items.equipment import Equipment, EQUIPMENT_SLOTS
+from ..items.equipment import Equipment
+from ..items.bases import EQUIPMENT_SLOTS
 from ..accounts import loadAccount, saveAccount, Account
 from ..styles import (
     console, clearScreen, printHeader, printSeparator,
     pause, printWarning, printError, printSuccess,
     checkGlobalCommand, createEquipmentStoragePages, stepPage
 )
+from scripts.input.inputProvider import ask
 
 class AccountStash(Station):
     maxLevel = 1
@@ -58,7 +60,7 @@ class AccountStash(Station):
             console.print("[dim]1.[/dim] Deposit Equipment")
             console.print("[dim]2.[/dim] Withdraw Equipment")
 
-            choice = console.input("[cyan]>[/cyan] ").strip()
+            choice = ask("[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
 
             try:
@@ -95,7 +97,7 @@ class AccountStash(Station):
             if totalPages > 1:
                 prompt += ", N for next page, P for previous page"
             prompt += "):\n> [/cyan]"
-            choice = console.input(prompt).strip().lower()
+            choice = ask(prompt).strip().lower()
             checkGlobalCommand(choice)
 
             newPage = stepPage(currentPage, totalPages, choice)
@@ -118,7 +120,7 @@ class AccountStash(Station):
 
             equipment = self.player._equipmentStorage[index]
             console.print(f"\n[bold]Deposit {equipment.name} into the Account Stash? (y/n)[/bold]")
-            confirm = console.input("[cyan]>[/cyan] ").strip().lower()
+            confirm = ask("[cyan]>[/cyan] ").strip().lower()
             if confirm == 'y':
                 self.player.removeEquipmentFromStorage(equipment=equipment)
                 account.stashedEquipment.append(equipment)
@@ -174,7 +176,7 @@ class AccountStash(Station):
                 console.print("  [dim]P.[/dim] Previous Page")
             console.print("  [dim]0.[/dim] Return")
 
-            choice = console.input("\n[cyan]>[/cyan] ").strip().lower()
+            choice = ask("\n[cyan]>[/cyan] ").strip().lower()
             checkGlobalCommand(choice)
 
             newPage = stepPage(currentPage, totalPages, choice)
@@ -214,7 +216,7 @@ class AccountStash(Station):
                     continue
 
                 console.print(f"\n[bold]Withdraw {equipment.name}? (y/n)[/bold]")
-                confirm = console.input("[cyan]>[/cyan] ").strip().lower()
+                confirm = ask("[cyan]>[/cyan] ").strip().lower()
                 if confirm == 'y':
                     account.stashedEquipment.remove(equipment)
                     saveAccount(account)
@@ -230,7 +232,7 @@ class AccountStash(Station):
         console.print(f"[dim]0.[/dim] Any Rarity")
         for i, r in enumerate(rarities, 1):
             console.print(f"[dim]{i}.[/dim] {r.value.title()}")
-        choice = console.input("\n[cyan]>[/cyan] ").strip()
+        choice = ask("\n[cyan]>[/cyan] ").strip()
         try:
             index = int(choice) - 1
             if 0 <= index < len(rarities):
@@ -245,7 +247,7 @@ class AccountStash(Station):
         console.print("[dim]0.[/dim] Any Slot")
         for i, slot in enumerate(EQUIPMENT_SLOTS, 1):
             console.print(f"[dim]{i}.[/dim] {slot.title()}")
-        choice = console.input("\n[cyan]>[/cyan] ").strip()
+        choice = ask("\n[cyan]>[/cyan] ").strip()
         try:
             index = int(choice) - 1
             if 0 <= index < len(EQUIPMENT_SLOTS):

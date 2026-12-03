@@ -1,6 +1,974 @@
 {
     "weapon": {
         "prefixes": {
+            "added_physical_damage": {
+                "stat": "added_physical_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "physical"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 5,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 5,
+                        "max": 10,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 19,
+                        "max": 31,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 32,
+                        "max": 49,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 50,
+                        "max": 71,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 72,
+                        "max": 102,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 103,
+                        "max": 147,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 148,
+                        "max": 205,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 206,
+                        "max": 240,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 242,
+                        "max": 267,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_fire_damage": {
+                "stat": "added_fire_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "fire"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 5,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 5,
+                        "max": 10,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 19,
+                        "max": 31,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 32,
+                        "max": 49,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 50,
+                        "max": 71,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 72,
+                        "max": 102,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 103,
+                        "max": 147,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 148,
+                        "max": 205,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 206,
+                        "max": 240,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 242,
+                        "max": 267,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_cold_damage": {
+                "stat": "added_cold_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "cold"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 5,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 5,
+                        "max": 10,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 19,
+                        "max": 31,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 32,
+                        "max": 49,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 50,
+                        "max": 71,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 72,
+                        "max": 102,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 103,
+                        "max": 147,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 148,
+                        "max": 205,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 206,
+                        "max": 240,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 242,
+                        "max": 267,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_lightning_damage": {
+                "stat": "added_lightning_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "lightning"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 5,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 5,
+                        "max": 10,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 19,
+                        "max": 31,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 32,
+                        "max": 49,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 50,
+                        "max": 71,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 72,
+                        "max": 102,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 103,
+                        "max": 147,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 148,
+                        "max": 205,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 206,
+                        "max": 240,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 242,
+                        "max": 267,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_dark_damage": {
+                "stat": "added_dark_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "dark"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 5,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 5,
+                        "max": 10,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 19,
+                        "max": 31,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 32,
+                        "max": 49,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 50,
+                        "max": 71,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 72,
+                        "max": 102,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 103,
+                        "max": 147,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 148,
+                        "max": 205,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 206,
+                        "max": 240,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 242,
+                        "max": 267,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_holy_damage": {
+                "stat": "added_holy_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "holy"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 5,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 5,
+                        "max": 10,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 19,
+                        "max": 31,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 32,
+                        "max": 49,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 50,
+                        "max": 71,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 72,
+                        "max": 102,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 103,
+                        "max": 147,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 148,
+                        "max": 205,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 206,
+                        "max": 240,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 242,
+                        "max": 267,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_arcane_damage": {
+                "stat": "added_arcane_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "arcane"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 5,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 5,
+                        "max": 10,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 19,
+                        "max": 31,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 32,
+                        "max": 49,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 50,
+                        "max": 71,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 72,
+                        "max": 102,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 103,
+                        "max": 147,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 148,
+                        "max": 205,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 206,
+                        "max": 240,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 242,
+                        "max": 267,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_earth_damage": {
+                "stat": "added_earth_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "earth"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 5,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 5,
+                        "max": 10,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 19,
+                        "max": 31,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 32,
+                        "max": 49,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 50,
+                        "max": 71,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 72,
+                        "max": 102,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 103,
+                        "max": 147,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 148,
+                        "max": 205,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 206,
+                        "max": 240,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 242,
+                        "max": 267,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_psychic_damage": {
+                "stat": "added_psychic_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "psychic"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 3,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 4,
+                        "max": 8,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 8,
+                        "max": 13,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 14,
+                        "max": 23,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 24,
+                        "max": 37,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 37,
+                        "max": 53,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 54,
+                        "max": 77,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 77,
+                        "max": 110,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 111,
+                        "max": 153,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 155,
+                        "max": 180,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 181,
+                        "max": 201,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_ethereal_damage": {
+                "stat": "added_ethereal_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "ethereal"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 3,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 4,
+                        "max": 8,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 8,
+                        "max": 13,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 14,
+                        "max": 23,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 24,
+                        "max": 37,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 37,
+                        "max": 53,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 54,
+                        "max": 77,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 77,
+                        "max": 110,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 111,
+                        "max": 153,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 155,
+                        "max": 180,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 181,
+                        "max": 201,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_chaos_damage": {
+                "stat": "added_chaos_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "chaos"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 3,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 4,
+                        "max": 8,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 8,
+                        "max": 13,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 14,
+                        "max": 23,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 24,
+                        "max": 37,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 37,
+                        "max": 53,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 54,
+                        "max": 77,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 77,
+                        "max": 110,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 111,
+                        "max": 153,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 155,
+                        "max": 180,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 181,
+                        "max": 201,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
             "added_double_damage_chance": {
                 "stat": "chance_to_deal_double_damage",
                 "isPercent": false,
@@ -102,93 +1070,6 @@
                         "max": 24,
                         "weight": 70,
                         "name": "Godslaying"
-                    }
-                }
-            },
-            "added_damage": {
-                "stat": "damage",
-                "isPercent": false,
-                "categories": [
-                    "damage",
-                    "offensive"
-                ],
-                "tiers": {
-                    "1": {
-                        "levelReq": 1,
-                        "min": 3,
-                        "max": 6,
-                        "weight": 1000,
-                        "name": "Sharp"
-                    },
-                    "2": {
-                        "levelReq": 8,
-                        "min": 7,
-                        "max": 13,
-                        "weight": 900,
-                        "name": "Vicious"
-                    },
-                    "3": {
-                        "levelReq": 18,
-                        "min": 14,
-                        "max": 23,
-                        "weight": 750,
-                        "name": "Brutal"
-                    },
-                    "4": {
-                        "levelReq": 30,
-                        "min": 24,
-                        "max": 40,
-                        "weight": 600,
-                        "name": "Savage"
-                    },
-                    "5": {
-                        "levelReq": 45,
-                        "min": 41,
-                        "max": 63,
-                        "weight": 450,
-                        "name": "Demonic"
-                    },
-                    "6": {
-                        "levelReq": 56,
-                        "min": 64,
-                        "max": 92,
-                        "weight": 300,
-                        "name": "Apocalyptic"
-                    },
-                    "7": {
-                        "levelReq": 69,
-                        "min": 93,
-                        "max": 132,
-                        "weight": 180,
-                        "name": "Tectonic"
-                    },
-                    "8": {
-                        "levelReq": 84,
-                        "min": 133,
-                        "max": 190,
-                        "weight": 90,
-                        "name": "Primordial"
-                    },
-                    "9": {
-                        "levelReq": 90,
-                        "min": 191,
-                        "max": 264,
-                        "weight": 65,
-                        "name": "Godslaying"
-                    },
-                    "10": {
-                        "levelReq": 96,
-                        "min": 266,
-                        "max": 310,
-                        "weight": 40,
-                        "name": "Worldbreaking"
-                    },
-                    "11": {
-                        "levelReq": 99,
-                        "min": 312,
-                        "max": 345,
-                        "weight": 15,
-                        "name": "Unmaking"
                     }
                 }
             },
@@ -687,6 +1568,974 @@
     },
     "one_handed": {
         "prefixes": {
+            "added_physical_damage": {
+                "stat": "added_physical_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "physical"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 3,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 3,
+                        "max": 5,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 6,
+                        "max": 11,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 19,
+                        "max": 29,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 29,
+                        "max": 41,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 42,
+                        "max": 59,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 60,
+                        "max": 84,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 84,
+                        "max": 118,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 119,
+                        "max": 138,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 139,
+                        "max": 153,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_fire_damage": {
+                "stat": "added_fire_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "fire"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 3,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 3,
+                        "max": 5,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 6,
+                        "max": 11,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 19,
+                        "max": 29,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 29,
+                        "max": 41,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 42,
+                        "max": 59,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 60,
+                        "max": 84,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 84,
+                        "max": 118,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 119,
+                        "max": 138,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 139,
+                        "max": 153,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_cold_damage": {
+                "stat": "added_cold_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "cold"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 3,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 3,
+                        "max": 5,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 6,
+                        "max": 11,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 19,
+                        "max": 29,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 29,
+                        "max": 41,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 42,
+                        "max": 59,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 60,
+                        "max": 84,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 84,
+                        "max": 118,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 119,
+                        "max": 138,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 139,
+                        "max": 153,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_lightning_damage": {
+                "stat": "added_lightning_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "lightning"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 3,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 3,
+                        "max": 5,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 6,
+                        "max": 11,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 19,
+                        "max": 29,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 29,
+                        "max": 41,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 42,
+                        "max": 59,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 60,
+                        "max": 84,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 84,
+                        "max": 118,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 119,
+                        "max": 138,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 139,
+                        "max": 153,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_dark_damage": {
+                "stat": "added_dark_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "dark"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 3,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 3,
+                        "max": 5,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 6,
+                        "max": 11,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 19,
+                        "max": 29,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 29,
+                        "max": 41,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 42,
+                        "max": 59,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 60,
+                        "max": 84,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 84,
+                        "max": 118,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 119,
+                        "max": 138,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 139,
+                        "max": 153,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_holy_damage": {
+                "stat": "added_holy_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "holy"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 3,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 3,
+                        "max": 5,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 6,
+                        "max": 11,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 19,
+                        "max": 29,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 29,
+                        "max": 41,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 42,
+                        "max": 59,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 60,
+                        "max": 84,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 84,
+                        "max": 118,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 119,
+                        "max": 138,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 139,
+                        "max": 153,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_arcane_damage": {
+                "stat": "added_arcane_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "arcane"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 3,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 3,
+                        "max": 5,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 6,
+                        "max": 11,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 19,
+                        "max": 29,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 29,
+                        "max": 41,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 42,
+                        "max": 59,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 60,
+                        "max": 84,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 84,
+                        "max": 118,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 119,
+                        "max": 138,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 139,
+                        "max": 153,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_earth_damage": {
+                "stat": "added_earth_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "earth"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 2,
+                        "max": 3,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 3,
+                        "max": 5,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 6,
+                        "max": 11,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 11,
+                        "max": 18,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 19,
+                        "max": 29,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 29,
+                        "max": 41,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 42,
+                        "max": 59,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 60,
+                        "max": 84,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 84,
+                        "max": 118,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 119,
+                        "max": 138,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 139,
+                        "max": 153,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_psychic_damage": {
+                "stat": "added_psychic_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "psychic"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 1,
+                        "max": 2,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 2,
+                        "max": 4,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 5,
+                        "max": 8,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 8,
+                        "max": 13,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 14,
+                        "max": 22,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 22,
+                        "max": 31,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 31,
+                        "max": 44,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 45,
+                        "max": 63,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 63,
+                        "max": 88,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 89,
+                        "max": 103,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 104,
+                        "max": 115,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_ethereal_damage": {
+                "stat": "added_ethereal_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "ethereal"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 1,
+                        "max": 2,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 2,
+                        "max": 4,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 5,
+                        "max": 8,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 8,
+                        "max": 13,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 14,
+                        "max": 22,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 22,
+                        "max": 31,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 31,
+                        "max": 44,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 45,
+                        "max": 63,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 63,
+                        "max": 88,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 89,
+                        "max": 103,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 104,
+                        "max": 115,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
+            "added_chaos_damage": {
+                "stat": "added_chaos_damage",
+                "isPercent": false,
+                "categories": [
+                    "damage",
+                    "offensive",
+                    "chaos"
+                ],
+                "tiers": {
+                    "1": {
+                        "levelReq": 1,
+                        "min": 1,
+                        "max": 2,
+                        "weight": 91,
+                        "name": "Sharp"
+                    },
+                    "2": {
+                        "levelReq": 8,
+                        "min": 2,
+                        "max": 4,
+                        "weight": 82,
+                        "name": "Vicious"
+                    },
+                    "3": {
+                        "levelReq": 18,
+                        "min": 5,
+                        "max": 8,
+                        "weight": 68,
+                        "name": "Brutal"
+                    },
+                    "4": {
+                        "levelReq": 30,
+                        "min": 8,
+                        "max": 13,
+                        "weight": 55,
+                        "name": "Savage"
+                    },
+                    "5": {
+                        "levelReq": 45,
+                        "min": 14,
+                        "max": 22,
+                        "weight": 41,
+                        "name": "Demonic"
+                    },
+                    "6": {
+                        "levelReq": 56,
+                        "min": 22,
+                        "max": 31,
+                        "weight": 27,
+                        "name": "Apocalyptic"
+                    },
+                    "7": {
+                        "levelReq": 69,
+                        "min": 31,
+                        "max": 44,
+                        "weight": 16,
+                        "name": "Tectonic"
+                    },
+                    "8": {
+                        "levelReq": 84,
+                        "min": 45,
+                        "max": 63,
+                        "weight": 8,
+                        "name": "Primordial"
+                    },
+                    "9": {
+                        "levelReq": 90,
+                        "min": 63,
+                        "max": 88,
+                        "weight": 6,
+                        "name": "Godslaying"
+                    },
+                    "10": {
+                        "levelReq": 96,
+                        "min": 89,
+                        "max": 103,
+                        "weight": 4,
+                        "name": "Worldbreaking"
+                    },
+                    "11": {
+                        "levelReq": 99,
+                        "min": 104,
+                        "max": 115,
+                        "weight": 1,
+                        "name": "Unmaking"
+                    }
+                }
+            },
             "added_double_damage_chance": {
                 "stat": "chance_to_deal_double_damage",
                 "isPercent": false,
@@ -788,93 +2637,6 @@
                         "max": 14,
                         "weight": 70,
                         "name": "Godslaying"
-                    }
-                }
-            },
-            "added_damage": {
-                "stat": "damage",
-                "isPercent": false,
-                "categories": [
-                    "damage",
-                    "offensive"
-                ],
-                "tiers": {
-                    "1": {
-                        "levelReq": 1,
-                        "min": 2,
-                        "max": 4,
-                        "weight": 1000,
-                        "name": "Sharp"
-                    },
-                    "2": {
-                        "levelReq": 8,
-                        "min": 4,
-                        "max": 7,
-                        "weight": 900,
-                        "name": "Vicious"
-                    },
-                    "3": {
-                        "levelReq": 18,
-                        "min": 8,
-                        "max": 14,
-                        "weight": 750,
-                        "name": "Brutal"
-                    },
-                    "4": {
-                        "levelReq": 30,
-                        "min": 14,
-                        "max": 23,
-                        "weight": 600,
-                        "name": "Savage"
-                    },
-                    "5": {
-                        "levelReq": 45,
-                        "min": 24,
-                        "max": 37,
-                        "weight": 450,
-                        "name": "Demonic"
-                    },
-                    "6": {
-                        "levelReq": 56,
-                        "min": 37,
-                        "max": 53,
-                        "weight": 300,
-                        "name": "Apocalyptic"
-                    },
-                    "7": {
-                        "levelReq": 69,
-                        "min": 54,
-                        "max": 76,
-                        "weight": 180,
-                        "name": "Tectonic"
-                    },
-                    "8": {
-                        "levelReq": 84,
-                        "min": 77,
-                        "max": 109,
-                        "weight": 90,
-                        "name": "Primordial"
-                    },
-                    "9": {
-                        "levelReq": 90,
-                        "min": 109,
-                        "max": 152,
-                        "weight": 65,
-                        "name": "Godslaying"
-                    },
-                    "10": {
-                        "levelReq": 96,
-                        "min": 153,
-                        "max": 178,
-                        "weight": 40,
-                        "name": "Worldbreaking"
-                    },
-                    "11": {
-                        "levelReq": 99,
-                        "min": 179,
-                        "max": 198,
-                        "weight": 15,
-                        "name": "Unmaking"
                     }
                 }
             },

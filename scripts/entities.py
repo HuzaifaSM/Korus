@@ -6,11 +6,22 @@ from .items.equipment import Equipment
 from .items.food import FoodItem
 from .abilities import CLASS_ABILITIES, Ability, ENEMY_ABILITIES, EnemyAbility, BasicAttack, Effects
 from .runeDrops import getRuneObject
+from .stats import STATS, RESISTANCE_GROUPS, RESISTANCE_BASE_CAP, RESISTANCE_HARD_CAP, DAMAGE_TYPES, adjustableDefaults, ADJUSTABLE_KEYS, registryKey
+from .modifiers import ModifierStack
+from .items.marketEffects import (
+    hasConditionalAffixes, applyConditionalAffixes, secondaryDefences, critChanceBonusAgainst,
+    staminaCostMultiplier, consumableMultiplier
+)
 from .styles import (
     console, printSuccess, printWarning, printError, printInfo,
-    formatDamageValue, formatRarity, createHealthBar,
+    formatRarity, createHealthBar,
     formatEffectsDetailed, formatAbilityCost, pause
 )
+from .mathUtils import roundHalfUp
+from .migrations import ENTITY
+from .events.bus import bus
+from .events.events import Narration, DamageTaken, ShieldAbsorbed, Healed
+from .events.worldEvents import GoldGained, ResourceGained, ItemFound, StatsRecalculated, TurnStarted
 
 ELEMENTAL_RES: frozenset = ['fire', 'earth', 'cold', 'lightning']
 DIVINE_RES: frozenset = ['holy', 'dark', 'arcane']
@@ -121,72 +132,10 @@ class BonusBlock(TypedDict):
     increased_damage_taken: float
     ability_cost_multiplier: float
 
-class GeneralStatBlock(TypedDict):
-    physical: float
-    fire: float
-    earth: float
-    lightning: float
-    cold: float
-    holy: float
-    dark: float
-    psychic: float
-    chaos: float
-    ethereal: float
-    arcane: float
-    max_physical: float
-    max_fire: float
-    max_earth: float
-    max_lightning: float
-    max_cold: float
-    max_holy: float
-    max_dark: float
-    max_psychic: float
-    max_chaos: float
-    max_ethereal: float
-    max_arcane: float
-    resistance_penetration: float
-    speed: float
-    stun_avoidance: float
-    ailment_avoidance: float
-    healing_magnitude: float
-    crit_resistance: float
-    crit_chance: float
-    crit_multi: float
-    lifesteal: float
-    thorns: float
-    damage_reduction: float
-    increased_damage_reduction: float
-    hp_regen: float
-    less_damage_taken: float
-    stamina_regen: float
-    added_damage: float
-    increased_damage: float
-    enemy_quantity: float
-    added_multihits: float
-    chance_to_multihit: float
-    increased_defenses: float
-    added_armour: float
-    added_evasion: float
-    added_energy_shield: float
-    increased_armour: float
-    increased_evasion: float
-    increased_energy_shield: float
-    increased_health: float
-    increased_crit_chance: float
-    increased_crit_multi: float
-    chance_to_bleed: float
-    chance_to_apply_vulnerable: float
-    chance_to_apply_exposed: float
-    chance_to_stun: float
-    chance_to_block: float
-    execute_threshold: float
-
 class Stats(TypedDict):
     Max_Resistances: ResistanceBlock
     Resistances: ResistanceBlock
     Bonuses: BonusBlock
-    Permanent: GeneralStatBlock
-    Temporary: GeneralStatBlock
     baseCritChance: float
     baseCritMulti: float
     armour: float
@@ -229,227 +178,13 @@ class Entity:
         self._health = health
         self._shield = 0
         self._damage = damage
+        self._damageShares: Dict[str, float] = {} # damage type -> share of this entity's damage dealt as that type (from a weapon's added damage)
         self._damageType = damageType or "physical"
         self._speed = speed
         _rawStats: Stats = {
-            'Max_Resistances': {
-                'physical': 75,
-                'fire': 75,
-                'cold': 75,
-                'lightning': 75,
-                'dark': 75,
-                'holy': 75,
-                'arcane': 75,
-                'earth': 75,
-                'psychic': 75,
-                'ethereal': 75,
-                'chaos': 75,
-            },
-            'Resistances': {
-                'physical': 0,
-                'fire': 0,
-                'cold': 0,
-                'lightning': 0,
-                'dark': 0,
-                'holy': 0,
-                'arcane': 0,
-                'earth': 0,
-                'psychic': 0,
-                'ethereal': 0,
-                'chaos': 0,
-            },
-            'Bonuses': {
-                'item_rarity': 0,
-                'item_quantity': 0,
-                'enemy_quantity': 0,
-                'xp_gain': 0,
-                'gold_gain': 0,
-                'stun_avoidance': 0,
-                'ailment_avoidance': 0,
-                'healing_magnitude': 100,
-                'crit_chance': 0,
-                'crit_multi': 0,
-                'crit_resistance': 0,
-                'resistance_penetration': 0,
-                'chance_to_multihit': 0,
-                'lifesteal': 0,
-                'damage_reduction': 0,
-                'added_multihits': 0,
-                'hp_regen': 0,
-                'stamina_regen': 0,
-                'added_damage': 0,
-                'increased_damage': 0,
-                'increased_defenses': 0,
-                'increased_health': 0,
-                'health_on_hit': 0,
-                'health_on_kill': 0,
-                'stamina_on_hit': 0,
-                'stamina_on_kill': 0,
-                'thorns': 0,
-                'chance_to_bleed': 0,
-                'chance_to_apply_vulnerable': 0,
-                'chance_to_apply_exposed': 0,
-                'chance_to_stun': 0,
-                'chance_to_block': 0,
-                'execute_threshold': 0,
-                'less_damage_taken': 0,
-                'rage_gain_on_attack': 0,
-                'rage_gain_on_hit': 0,
-                'max_rage': 0,
-                'mana_cost_reduced': 0,
-                'mana_damage_return_increased': 0,
-                'mastery_gain_flat': 0,
-                'insanity_swing_increased': 0,
-                'insanity_penalty_reduction': 0,
-                'insanity_extreme_effect_increased': 0,
-                'beast_form_damage_flat': 0,
-                'verdance_gain_flat': 0,
-                'human_form_defenses_flat': 0,
-                'aggression_gain_flat': 0,
-                'discipline_gain_flat': 0,
-                'trained_threshold_reduction': 0,
-                'dedicated_threshold_reduction': 0,
-                'allin_threshold_reduction': 0,
-                'lost_damage_increased': 0,
-                'hope_gain_flat': 0,
-                'hopeless_gain_flat': 0,
-                'blood_spike_gain_flat': 0,
-                'buff_effect_increased_low_hp': 0,
-                'favour_gain_flat': 0,
-                'favour_defensive_effect_increased': 0,
-                'favour_heal_increased': 0,
-                'crit_chance_when_faster': 0,
-                'unleash_cost_reduced': 0,
-                'static_flow_gain_flat': 0,
-                'vengeance_gain_flat': 0,
-                'vengeance_consume_crit_damage_increased': 0,
-                'ghostly_heal_increased': 0,
-                'siphon_cap_flat': 0,
-                'echo_damage_increased': 0,
-                'siphon_immune': 0,
-                'increased_damage_taken': 0,
-                'ability_cost_multiplier': 0,
-            },
-            'Permanent': {
-                'physical': 0,
-                'fire': 0,
-                'earth': 0,
-                'lightning': 0,
-                'cold': 0,
-                'holy': 0,
-                'dark': 0,
-                'psychic': 0,
-                'chaos': 0,
-                'ethereal': 0,
-                'arcane': 0,
-                'max_physical': 0,
-                'max_fire': 0,
-                'max_earth': 0,
-                'max_lightning': 0,
-                'max_cold': 0,
-                'max_holy': 0,
-                'max_dark': 0,
-                'max_psychic': 0,
-                'max_chaos': 0,
-                'max_ethereal': 0,
-                'max_arcane': 0,
-                'resistance_penetration': 0,
-                'stun_avoidance': 0,
-                'ailment_avoidance': 0,
-                'speed': 0,
-                'healing_magnitude': 0,
-                'crit_resistance': 0,
-                'crit_chance': (baseCritChance - 0.05) if baseCritChance else 0,
-                'crit_multi': (baseCritMulti - 1.5) if baseCritMulti else 0,
-                'increased_crit_chance': 0,
-                'increased_crit_multi': 0,
-                'lifesteal': 0,
-                'damage_reduction': 0,
-                'increased_damage_reduction': 0,
-                'hp_regen': 0,
-                'thorns': 0,
-                'chance_to_bleed': 0,
-                'chance_to_apply_vulnerable': 0,
-                'chance_to_apply_exposed': 0,
-                'chance_to_stun': 0,
-                'chance_to_block': 0,
-                'execute_threshold': 0,
-                'less_damage_taken': 0,
-                'stamina_regen': 0,
-                'added_damage': 0,
-                'increased_damage': 0,
-                'enemy_quantity': 0,
-                'added_multihits': 0,
-                'chance_to_multihit': 0,
-                'increased_defenses': 0,
-                'added_armour': 0,
-                'added_evasion': 0,
-                'added_energy_shield': 0,
-                'increased_armour': 0,
-                'increased_evasion': 0,
-                'increased_energy_shield': 0,
-                'increased_health': 0,
-            },
-            'Temporary': {
-                'physical': 0,
-                'fire': 0,
-                'earth': 0,
-                'lightning': 0,
-                'cold': 0,
-                'holy': 0,
-                'dark': 0,
-                'psychic': 0,
-                'chaos': 0,
-                'ethereal': 0,
-                'arcane': 0,
-                'max_physical': 0,
-                'max_fire': 0,
-                'max_earth': 0,
-                'max_lightning': 0,
-                'max_cold': 0,
-                'max_holy': 0,
-                'max_dark': 0,
-                'max_psychic': 0,
-                'max_chaos': 0,
-                'max_ethereal': 0,
-                'max_arcane': 0,
-                'resistance_penetration': 0,
-                'stun_avoidance': 0,
-                'ailment_avoidance': 0,
-                'speed': 0,
-                'healing_magnitude': 0,
-                'crit_resistance': 0,
-                'crit_chance': 0,
-                'crit_multi': 0,
-                'increased_crit_chance': 0,
-                'increased_crit_multi': 0,
-                'lifesteal': 0,
-                'damage_reduction': 0,
-                'increased_damage_reduction': 0,
-                'hp_regen': 0,
-                'thorns': 0,
-                'chance_to_bleed': 0,
-                'chance_to_apply_vulnerable': 0,
-                'chance_to_apply_exposed': 0,
-                'chance_to_stun': 0,
-                'chance_to_block': 0,
-                'execute_threshold': 0,
-                'less_damage_taken': 0,
-                'stamina_regen': 0,
-                'added_damage': 0,
-                'increased_damage': 0,
-                'enemy_quantity': 0,
-                'added_multihits': 0,
-                'chance_to_multihit': 0,
-                'increased_defenses': 0,
-                'added_armour': 0,
-                'added_evasion': 0,
-                'added_energy_shield': 0,
-                'increased_armour': 0,
-                'increased_evasion': 0,
-                'increased_energy_shield': 0,
-                'increased_health': 0,
-            },
+            'Max_Resistances': {kind: RESISTANCE_BASE_CAP for kind in DAMAGE_TYPES},
+            'Resistances': {kind: 0 for kind in DAMAGE_TYPES},
+            'Bonuses': STATS.bonusDefaults(),
             'baseCritChance': 0.05,
             'baseCritMulti': 1.5,
             'armour': 0,
@@ -501,6 +236,12 @@ class Entity:
         self.ascendancyDescription = None
         self.isPlayer = isPlayer
         self.consumable = Consumable()
+        self.modifiers = ModifierStack()
+        if baseCritChance:
+            self.modifiers.set('base', 'crit_chance', baseCritChance - 0.05) # what the class starts with beyond the universal base
+        if baseCritMulti:
+            self.modifiers.set('base', 'crit_multi', baseCritMulti - 1.5)
+        self.combatState = {} # per-fight flags (hit yet, blocked last, stamina spent), emptied when the fight starts and ends
         self.combatUnit = None
         self._pendingEffects = []
         self._damageLog: List[tuple] = []  # (reason, flatAmount, percentAmount) contributions to the hit currently being resolved
@@ -594,7 +335,7 @@ class Entity:
             if equipment:
                 equipmentStorage.append(equipment.serialise())
 
-        return {'maxHealth': self._maxHealth,
+        return ENTITY.stamp({'maxHealth': self._maxHealth,
                 'baseHealth': self._baseHealth,
                 'health': self._health,
                 'maxStamina': self._maxStamina,
@@ -621,9 +362,11 @@ class Entity:
                 'classDescription': self.classDescription,
                 'ascendancy': self._ascendancy,
                 'ascendancyDescription': self.ascendancyDescription,
-        }
+                'modifiers': self.modifiers.serialise(),
+        })
 
     def deserialise(self, data: Dict):
+        ENTITY.upgrade(data)
         self._maxHealth = data.get('maxHealth', 50)
         self._baseHealth = data.get('baseHealth', 50)
         self._health = data.get('health', 50)
@@ -645,6 +388,7 @@ class Entity:
         self.classDescription = data.get('classDescription', 'Basic Player')
         self._ascendancy = data.get('ascendancy', None)
         self.ascendancyDescription = data.get('ascendancyDescription', None)
+        self.modifiers = ModifierStack.deserialise(data.get('modifiers'))
         equipment = data.get('equipped')
 
         if equipment:
@@ -673,91 +417,160 @@ class Entity:
         self._recalculateStats()
 
     def _addResistance(self, resistance: str, amount: int):
-        if resistance in self._stats['Permanent']:
-            self._stats['Permanent'][resistance] += amount
+        if resistance in ADJUSTABLE_KEYS:
+            self.modifiers.add('affix', registryKey(resistance), amount)
+
+    @property
+    def _tempSource(self) -> str:
+        """what combat-length buffs a class gives itself are filed under"""
+        name = self.className or 'Entity'
+        return f'{name}:{self._ascendancy}' if getattr(self, '_ascendancy', None) else name
+
+    @staticmethod
+    def _isTempStat(stat: str) -> bool:
+        return stat in ADJUSTABLE_KEYS
+
+    def _tempAdd(self, stat: str, amount: float, source: str = None):
+        """stacks a buff (or, with a negative amount, a debuff) that lasts until combat ends"""
+        self.modifiers.add(source or self._tempSource, registryKey(stat), amount, permanent=False)
+
+    def _tempGet(self, stat: str) -> float:
+        return self.modifiers.temporaryTotal(registryKey(stat))
+
+    def _tempSet(self, stat: str, value: float, source: str = None):
+        """moves the combat-length total for a stat to exactly this value"""
+        self._tempAdd(stat, value - self._tempGet(stat), source)
 
     def calcXpRequirement(self):
         self._xpToNextLevel = max(int((self._level * 25) ** 0.717), (3 * self._level) ** 2)
 
-    def damage(self, damage: int, damageType: str='physical', combatUnit = None, *, lethal: bool = True, attacker: Entity = None) -> int:
-        """'true' damageType means no resistances apply. returns damageReductionValue"""
-        if damage < 1:
+    def takeHit(self, hit, combatUnit=None, *, lethal: bool = True) -> int:
+        """Deals a Hit that has been through whatever defences apply to it. Each part of a mixed hit meets its own resistance. Returns damageReductionValue"""
+        return self.damage(hit.total, hit.primary, combatUnit, lethal=lethal, attacker=hit.attacker,
+                           parts=None if hit.isSingleType else dict(hit.parts))
+
+    def damage(self, damage: float, damageType: str='physical', combatUnit = None, *, lethal: bool = True, attacker: Entity = None, parts: Optional[Dict[str, float]] = None) -> int:
+        """'true' damageType means no resistances apply. returns damageReductionValue.
+        `parts` is for a hit made of several damage types ({type: amount}, adding up to `damage`): each part meets its own resistance"""
+        if damage < 0.5: # would round to 0 damage
             return 0
-        if combatUnit:
-            resistMod = combatUnit.getResistanceModifier(damageType, attacker)
-            stoneskinMod = combatUnit.getStoneskinModifier()
+        mixed = parts is not None and len(parts) > 1
+        resistLines = []
+        if mixed:
+            partTotal = sum(parts.values())
+            resisted = 0.0
+            for partType, partAmount in parts.items():
+                if partType == 'true':
+                    partResist = 0.0
+                elif combatUnit:
+                    partResist = combatUnit.getResistanceModifier(partType, attacker)
+                else:
+                    partResist = min(0.75, self._stats['Resistances'].get(partType, 0) / 100)
+                if partResist != 0:
+                    resistLines.append((partType, partResist))
+                resisted += partAmount * (1 - partResist)
+            resistMod = 1 - resisted / partTotal # the whole hit's resistance, as one number
+            stoneskinMod = combatUnit.getStoneskinModifier() * (1 - parts.get('true', 0) / partTotal) if combatUnit else 0
         else:
-            resistMod = self._stats['Resistances'].get(damageType, 0) / 100
-            resistMod = min(0.75, resistMod)
-            stoneskinMod = 0
-        if damageType == 'true':
-            resistMod = 0
-            stoneskinMod = 0
+            if combatUnit:
+                resistMod = combatUnit.getResistanceModifier(damageType, attacker)
+                stoneskinMod = combatUnit.getStoneskinModifier()
+            else:
+                resistMod = self._stats['Resistances'].get(damageType, 0) / 100
+                resistMod = min(0.75, resistMod)
+                stoneskinMod = 0
+            if damageType == 'true':
+                resistMod = 0
+                stoneskinMod = 0
+            if resistMod != 0:
+                resistLines.append((damageType, resistMod))
 
         preMitigation = damage
         damage = max(0, damage - self._stats['Bonuses']['damage_reduction'])
-        damageReductionValue = preMitigation - damage
+        damageReductionValue = roundHalfUp(preMitigation - damage)
 
         lessDamageTaken = self._stats['Bonuses']['less_damage_taken']
         if lessDamageTaken != 0:
-            damage = int(round(damage * (1 - lessDamageTaken / 100)))
+            damage = damage * (1 - lessDamageTaken / 100)
 
         if damageReductionValue > 0:
-            console.print(f"  [dim]- -{damageReductionValue} Damage from Damage Reduction[/dim]")
+            bus.emit(Narration(f"  [dim]- -{damageReductionValue} Damage from Damage Reduction[/dim]"))
         if lessDamageTaken != 0:
-            console.print(f"  [dim]- {'-' if lessDamageTaken > 0 else '+'}{abs(round(lessDamageTaken))}% Damage from Less Damage Taken[/dim]")
-        if resistMod != 0:
-            console.print(f"  [dim]- {'-' if resistMod > 0 else '+'}{round(resistMod * 100)}% Damage from {damageType.title()} Resistance[/dim]")
+            bus.emit(Narration(f"  [dim]- {'-' if lessDamageTaken > 0 else '+'}{abs(round(lessDamageTaken))}% Damage from Less Damage Taken[/dim]"))
+        for resistType, resistValue in resistLines:
+            bus.emit(Narration(f"  [dim]- {'-' if resistValue > 0 else '+'}{round(abs(resistValue) * 100)}% Damage from {resistType.title()} Resistance[/dim]"))
         if stoneskinMod != 0:
-            console.print(f"  [dim]- -{round(stoneskinMod  * 100)} Damage from Stoneskin Buff%[/dim]")
+            bus.emit(Narration(f"  [dim]- -{round(stoneskinMod  * 100)} Damage from Stoneskin Buff%[/dim]"))
 
-        damage = int(round(damage * (1 - resistMod) * (1 - stoneskinMod)))
-        damage = int(round(damage * (1 + self._stats['Bonuses']['increased_damage_taken'] / 100)))
+        damage = damage * (1 - resistMod) * (1 - stoneskinMod)
+        damage = damage * (1 + self._stats['Bonuses']['increased_damage_taken'] / 100)
+        damage = roundHalfUp(damage) # the single rounding of this hit
         trueDamage = max(0, damage - self._shield)
         damagePrevented = damage - trueDamage
         self._shield -= damagePrevented
+
+        floor = self._healthFloor()
+        if floor > 0 and self._health - trueDamage < floor: # health may not be taken below the floor, whatever the source
+            trueDamage = max(0, self._health - floor)
 
         if trueDamage > 0:
             self._health -= trueDamage
             if not lethal and self._health <= 0:
                 self._health = 1
-                console.print(f"  [warning]Non-lethal damage dealt![/warning]")
-            damageTypeFormatted = f"[{damageType}]{damageType.title()}[/{damageType}]"
-            dmgColour = formatDamageValue(trueDamage)
-            console.print(f"[damage]- {self._name} took[/damage] [{dmgColour}]{trueDamage}[/{dmgColour}] [damage]{damageTypeFormatted} damage.[/damage] [dim]({damagePrevented} damage prevented with shield)[/dim] | [health]HP remaining: {self._health} / {self._maxHealth}[/health]")
+                bus.emit(Narration(f"  [warning]Non-lethal damage dealt![/warning]"))
+            bus.emit(DamageTaken(self, trueDamage, damageType, damagePrevented, self._health, self._maxHealth))
             if self._isDead and not self._tryEmergencyRevival():
                 self.death()
         elif damagePrevented > 0:
-            console.print(f"[cyan]- {self._name}'s shield fully absorbed the hit![/cyan] [dim]({damagePrevented} damage prevented with shield)[/dim] | [health]HP remaining: {self._health} / {self._maxHealth}[/health]")
+            bus.emit(ShieldAbsorbed(self, damagePrevented, self._health, self._maxHealth))
 
         return damageReductionValue
 
-    def heal(self, amount: int, doPrint: bool = True, reason: Optional[str] = None) -> int:
+    def _healCeiling(self) -> int:
+        """Rewrite per class. The most health a heal can take this entity to right now, max health unless a class says otherwise"""
+        return self._maxHealth
+
+    def _healthFloor(self) -> int:
+        """Rewrite per class. The least health damage can take this entity to right now, 0 unless a class says otherwise"""
+        return 0
+
+    def heal(self, amount: float, doPrint: bool = True, reason: Optional[str] = None, *, ignoreCeiling: bool = False) -> int:
+        """The amount may be a decimal. It is rounded once here, after Healing Magnitude is applied.
+        A heal stops at _healCeiling(), unless it ignores the ceiling. What the ceiling cut off is passed to onHealClipped.
+        Returns how much was healed, a heal the ceiling cut off entirely returns 0."""
         if amount <= 0:
             return 0
         magnitude = self._stats['Bonuses']['healing_magnitude'] / 100
-        modifiedAmount = int(amount * magnitude)
+        modifiedAmount = roundHalfUp(amount * magnitude)
+        if modifiedAmount == 0 and magnitude > 0:
+            return 0 # a heal too small to register - not the same thing as Healing Magnitude nullifying it
         reasonStr = f" due to {reason}" if reason else ""
         if modifiedAmount > 0:
-            self._health = min(self._health + modifiedAmount, self._maxHealth)
+            ceiling = self._maxHealth if ignoreCeiling else min(self._healCeiling(), self._maxHealth)
+            clipped = max(0, min(self._health + modifiedAmount, self._maxHealth) - max(ceiling, self._health)) # only what the ceiling took, not ordinary overhealing
+            modifiedAmount -= clipped
+            if clipped > 0:
+                self.onHealClipped(clipped, reason)
+            if modifiedAmount <= 0:
+                return 0
+            self._health = min(self._health + modifiedAmount, max(ceiling, self._health), self._maxHealth)
             self.onHeal(modifiedAmount)
             self._mythicDispatch('onHeal', modifiedAmount)
-            if doPrint:
-                console.print(f"[success]{self._name} healed for {modifiedAmount} HP{reasonStr}.[/success] [dim]HP Remaining: {self._health} / {self._maxHealth}[/dim]")
+            bus.emit(Healed(self, modifiedAmount, reason, self._health, self._maxHealth, quiet=not doPrint))
         elif modifiedAmount < 0:
             damageTaken = abs(modifiedAmount)
             self._health -= damageTaken
             if doPrint:
-                printError(f"{self._name}'s negative Healing Magnitude dealt {damageTaken} damage{reasonStr}! [dim]HP Remaining: {self._health} / {self._maxHealth}[/dim]")
+                bus.emit(Narration(f"[error]{self._name}'s negative Healing Magnitude dealt {damageTaken} damage{reasonStr}! [dim]HP Remaining: {self._health} / {self._maxHealth}[/dim][/error]"))
             if self._isDead and not self._tryEmergencyRevival():
                 self.death()
         else:
             if doPrint:
-                printWarning(f"[warning]{self._name}'s healing was nullified{reasonStr}![/warning]")
+                bus.emit(Narration(f"[warning]{self._name}'s healing was nullified{reasonStr}![/warning]"))
         return modifiedAmount
 
     def death(self):
-        console.print(f"[error]{self._name} has been defeated[/error]")
+        bus.emit(Narration(f"[error]{self._name} has been defeated[/error]"))
         return True
 
     def _tryEmergencyRevival(self) -> bool:
@@ -773,20 +586,15 @@ class Entity:
         campfire.supplies -= cost
         self._emergencyRevivalUsedThisCombat = True
         self._health = max(1, round(self._maxHealth * 0.20))
-        console.print(f"[gold1 bold]The warmth of your Campfire pulls you back from the brink! Revived at {self._health} HP, consuming {cost} Supplies.[/gold1 bold]")
+        bus.emit(Narration(f"[gold1 bold]The warmth of your Campfire pulls you back from the brink! Revived at {self._health} HP, consuming {cost} Supplies.[/gold1 bold]"))
         return True
 
     def eatFood(self, food) -> None:
         if self._foodBuff is not None:
-            oldPrefix = self._foodBuff.get('prefix')
-            oldSuffix = self._foodBuff.get('suffix')
-            if oldPrefix:
-                self._stats['Temporary'][oldPrefix['stat']] -= oldPrefix['value']
-            if oldSuffix:
-                self._stats['Temporary'][oldSuffix['stat']] -= oldSuffix['value']
+            self.modifiers.remove('food')
             self._foodBuff = None
 
-        healAmount = round(self._maxHealth * food.totalHealPercent / 100)
+        healAmount = round(self._maxHealth * food.totalHealPercent / 100 * consumableMultiplier(self))
         if healAmount > 0:
             self.heal(healAmount, reason=food.name)
 
@@ -794,24 +602,22 @@ class Entity:
         suffix = food.combatSuffix
         if prefix or suffix:
             if prefix:
-                self._stats['Temporary'][prefix['stat']] = self._stats['Temporary'].get(prefix['stat'], 0) + prefix['value']
+                self._tempAdd(prefix['stat'], prefix['value'], source='food')
             if suffix:
-                self._stats['Temporary'][suffix['stat']] = self._stats['Temporary'].get(suffix['stat'], 0) + suffix['value']
+                self._tempAdd(suffix['stat'], suffix['value'], source='food')
             self._foodBuff = {'prefix': prefix, 'suffix': suffix, 'turnsRemaining': food.buffDuration}
             self._recalculateStats(False, True)
 
     def rollCritical(self, target: Entity, damageDealt: int=None) -> tuple[bool, float]:
         """target is combatUnit"""
-        if random.random() < self.critChance:
+        if random.random() < self.critChance + critChanceBonusAgainst(self, target):
             return True, self.critMulti
         return False, 1.0
 
     def gainGold(self, amount: int):
         self._gold += amount
-        console.print(f"[gold]{self._name} got +{amount}g.[/gold] [dim]Total gold: {self._gold}[/dim]")
-        questBoard = getattr(self, '_questBoard', None)
-        if questBoard is not None:
-            questBoard.notifyEvent('gold_gained', amount=amount)
+        bus.emit(Narration(f"[gold]{self._name} got +{amount}g.[/gold] [dim]Total gold: {self._gold}[/dim]"))
+        bus.emit(GoldGained(self, amount))
 
     def gainAbility(self, ability: str, doPrint: bool = True):
         if self.isPlayer:
@@ -833,24 +639,24 @@ class Entity:
 
         self._abilities[ability] = resolved
         if doPrint:
-            console.print(f"[success]{self._name} Learnt {ability}![/success]")
+            bus.emit(Narration(f"[success]{self._name} Learnt {ability}![/success]"))
             if resolved.damageType:
                 damageTypeFormatted = f"[{resolved.damageType}]{resolved.damageType.title()}[/{resolved.damageType}]"
-                console.print(f"[dim]Base Damage: {resolved.baseDamage} + {resolved.damageScaling*100:.0f}% of damage | Type: {damageTypeFormatted}[/dim]")
+                bus.emit(Narration(f"[dim]Base Damage: {resolved.baseDamage} + {resolved.damageScaling*100:.0f}% of damage | Type: {damageTypeFormatted}[/dim]"))
             costStr = formatAbilityCost(getattr(resolved, 'resources', {}))
             if costStr != "-":
-                console.print(f"[dim]Cost: {costStr}[/dim]")
+                bus.emit(Narration(f"[dim]Cost: {costStr}[/dim]"))
             for line in formatEffectsDetailed(resolved.effects):
-                console.print(f"  [buff]- {line}[/buff]")
+                bus.emit(Narration(f"  [buff]- {line}[/buff]"))
 
     def removeAbility(self, ability: str, doPrint: bool = True):
         if ability in self._abilities:
             del self._abilities[ability]
             if doPrint:
-                console.print(f"[warning]{self._name} no longer has the ability: {ability}[/warning]")
+                bus.emit(Narration(f"[warning]{self._name} no longer has the ability: {ability}[/warning]"))
 
     def canUseAbility(self, ability: Ability) -> bool:
-        cost = int(ability.staminaCost * (1 + self._stats['Bonuses']['ability_cost_multiplier'] / 100))
+        cost = int(ability.staminaCost * (1 + self._stats['Bonuses']['ability_cost_multiplier'] / 100) * staminaCostMultiplier(self))
         if self._stamina < cost:
             return False
         self._stamina -= cost
@@ -862,19 +668,19 @@ class Entity:
             self.death()
 
     def displayAbilities(self):
-        console.print("\n[bold cyan]=== Abilities ===[/bold cyan]")
+        bus.emit(Narration("\n[bold cyan]=== Abilities ===[/bold cyan]"))
         for name, ability in self._abilities.items():
-            console.print(f"  [cyan]- {name}[/cyan]")
+            bus.emit(Narration(f"  [cyan]- {name}[/cyan]"))
             if ability.damageType:
                 damageTypeFormatted = f"[{ability.damageType}]{ability.damageType.title()}[/{ability.damageType}]"
-                console.print(f"    [dim]Base Damage: {ability.baseDamage} + {ability.damageScaling*100:.0f}% of damage | Type: {damageTypeFormatted}[/dim]")
+                bus.emit(Narration(f"    [dim]Base Damage: {ability.baseDamage} + {ability.damageScaling*100:.0f}% of damage | Type: {damageTypeFormatted}[/dim]"))
             if ability.healBase or ability.healPercent:
-                console.print(f"    [heal]Heal: {ability.healBase} + {ability.healPercent*100:.0f}% Max HP[/heal]")
+                bus.emit(Narration(f"    [heal]Heal: {ability.healBase} + {ability.healPercent*100:.0f}% Max HP[/heal]"))
             costStr = formatAbilityCost(getattr(ability, 'resources', {}))
             if costStr != "-":
-                console.print(f"    [dim]Cost: {costStr}[/dim]")
+                bus.emit(Narration(f"    [dim]Cost: {costStr}[/dim]"))
             for line in formatEffectsDetailed(ability.effects):
-                console.print(f"    [buff]- {line}[/buff]")
+                bus.emit(Narration(f"    [buff]- {line}[/buff]"))
 
     def addRune(self, category: str, runeType: str, quantity: int = 1, doPrint: bool = True):
         key = f'{category}_{runeType}'
@@ -885,7 +691,7 @@ class Entity:
         rune = getRuneObject(category, runeType)
         runeName = rune.name if rune else runeType
         if doPrint:
-            console.print(f'[success]  - Gained {quantity}x {runeName}[/success]')
+            bus.emit(Narration(f'[success]  - Gained {quantity}x {runeName}[/success]'))
 
     def removeRune(self, category: str, runeType: str, quantity: int = 1) -> bool:
         key = f'{category}_{runeType}'
@@ -902,10 +708,8 @@ class Entity:
         if quantity > 0:
             self._inventory[itemName] = self._inventory.get(itemName, 0) + quantity
             if doPrint:
-                console.print(f"[success]  - Gained {quantity}x {itemName}[/success]")
-            questBoard = getattr(self, '_questBoard', None)
-            if questBoard is not None:
-                questBoard.notifyEvent('resource_gained', amount=quantity)
+                bus.emit(Narration(f"[success]  - Gained {quantity}x {itemName}[/success]"))
+            bus.emit(ResourceGained(self, quantity))
 
     def removeItem(self, itemName: str, quantity: int = 1) -> bool:
         if self._inventory.get(itemName) >= quantity:
@@ -925,10 +729,8 @@ class Entity:
         self._equipmentStorage.append(equipment)
         if doPrint:
             equipName = formatRarity(equipment.name, equipment.rarity.value)
-            console.print(f"[info]Stored {equipName} in equipment storage.[/info]")
-        questBoard = getattr(self, '_questBoard', None)
-        if questBoard is not None:
-            questBoard.notifyEvent('item_found', rarity=equipment.rarity.value)
+            bus.emit(Narration(f"[info]Stored {equipName} in equipment storage.[/info]"))
+        bus.emit(ItemFound(self, equipment.rarity.value))
 
     def removeEquipmentFromStorage(self, *, index: int = None, equipment: Equipment = None) -> Optional[Equipment]:
         if index:
@@ -1062,6 +864,8 @@ class Entity:
                     del self._abilities[baseAbility.name]
 
     def hasLiveConditionalModifiers(self) -> bool:
+        if hasConditionalAffixes(self):
+            return True
         for equipment in self._equipment.values():
             if equipment and equipment.mythicAffix:
                 for line in equipment.mythicAffix.lines:
@@ -1071,9 +875,7 @@ class Entity:
 
     def _getExtraBonuses(self, stat: str) -> int:
         """gets temporary + permanent buffs for a stat, divided by 100 if 'increased_'"""
-        perm = self._stats['Permanent'].get(stat, 0)
-        temp = self._stats['Temporary'].get(stat, 0)
-        total = perm + temp
+        total = self.modifiers.total(stat)
         lowHpBonus = self._stats['Bonuses'].get('buff_effect_increased_low_hp', 0)
         if lowHpBonus and self._maxHealth > 0 and self._health / self._maxHealth < 0.4:
             total *= (1 + lowHpBonus / 100)
@@ -1082,30 +884,16 @@ class Entity:
         return total
 
     def _recalculateStats(self, doPrint: bool = True, inCombat: bool = False):
-        # one-time self-heal for saves/sessions predating the categorical-resistance refactor:
-        # 'elemental'/'divine'/'otherworld'/'all' are no longer real stats, just a shorthand that
-        # gets distributed into their real children at the source - a save's `_stats` dict loaded
-        # verbatim via deserialise() can still carry these as literal leftover keys, which would
-        # otherwise get double-counted or shown as a phantom, non-functional resistance line.
-        for legacyName in ('elemental', 'divine', 'otherworld', 'all'):
-            for sub in ('Resistances', 'Max_Resistances', 'Permanent', 'Temporary'):
-                self._stats[sub].pop(legacyName, None)
-            self._stats['Permanent'].pop(f'max_{legacyName}', None)
-            self._stats['Temporary'].pop(f'max_{legacyName}', None)
-
         self._maxHealth = self._baseHealth
         self._damage = self._baseDamage
         self._speed = self._baseSpeed
 
         for bonus in self._stats['Bonuses']:
-            if bonus == 'healing_magnitude':
-                self._stats['Bonuses'][bonus] = 100
-            else:
-                self._stats['Bonuses'][bonus] = 0
+            self._stats['Bonuses'][bonus] = STATS.get(bonus).default
 
         for res in self._stats['Resistances']:
             self._stats['Resistances'][res] = 0
-            self._stats['Max_Resistances'][res] = 75
+            self._stats['Max_Resistances'][res] = RESISTANCE_BASE_CAP
 
         conditionalLines = []
 
@@ -1121,6 +909,7 @@ class Entity:
         staminaFlat = 0
         dmgFlat = 0
         dmgInc = 0
+        typedDamage: Dict[str, float] = {}
         spdFlat = 0
         spdInc = 0
         critChanceInc = 0
@@ -1137,6 +926,8 @@ class Entity:
 
                 if equipment.slot == 'weapon':
                     dmgFlat += equipment.damage
+                    for shareType, share in equipment.damageShares.items():
+                        typedDamage[shareType] = typedDamage.get(shareType, 0) + equipment.damage * share
                 else:
                     dFlat, dInc, _ = equipment.getStatBonuses('damage')
                     dmgFlat += dFlat
@@ -1150,54 +941,42 @@ class Entity:
                     self._damageType = equipment.getDamageType() if equipment.getDamageType() else self._damageType
 
                 else: # all non-weapons can roll resistances/max resistances. no min() calculations here, done after this for loop
-                    categoricalNames = ('elemental', 'divine', 'otherworld', 'all')
-                    realResistanceKeys = [k for k in self._stats['Resistances'].keys() if k not in categoricalNames]
-                    for damageType in realResistanceKeys + list(categoricalNames):
+                    for damageType in list(self._stats['Resistances']) + list(RESISTANCE_GROUPS):
                         resFlat, _, _ = equipment.getStatBonuses(f'{damageType}_resistance')
                         maxResFlat, _, _ = equipment.getStatBonuses(f'max_{damageType}_resistance')
 
-                        if damageType == 'elemental':
-                            for res in ELEMENTAL_RES:
-                                self._stats['Resistances'][res] += resFlat
-                                self._stats['Max_Resistances'][res] += maxResFlat
-                        elif damageType == 'otherworld':
-                            for res in OTHERWORLD_RES:
-                                self._stats['Resistances'][res] += resFlat
-                                self._stats['Max_Resistances'][res] += maxResFlat
-                        elif damageType == 'divine':
-                            for res in DIVINE_RES:
-                                self._stats['Resistances'][res] += resFlat
-                                self._stats['Max_Resistances'][res] += maxResFlat
-                        elif damageType == 'all':
-                            for res in ALL_RES:
-                                self._stats['Resistances'][res] += resFlat
-                                self._stats['Max_Resistances'][res] += maxResFlat
-                        else:
-                            self._stats['Max_Resistances'][damageType] += maxResFlat
-                            self._stats['Resistances'][damageType] += resFlat
+                        for res in RESISTANCE_GROUPS.get(damageType, (damageType,)):
+                            self._stats['Resistances'][res] += resFlat
+                            self._stats['Max_Resistances'][res] += maxResFlat
 
                 for bonus in self._stats['Bonuses'].keys():
                     bonusFlat, bonusInc, _ = equipment.getStatBonuses(bonus)
                     if bonus == 'crit_chance':
-                        self._stats['Bonuses'][bonus] += bonusFlat / 100
+                        self._stats['Bonuses'][bonus] += bonusFlat / STATS.get(bonus).divisor
                         critChanceInc += bonusInc
                     elif bonus == 'crit_multi':
-                        self._stats['Bonuses'][bonus] += bonusFlat / 100
+                        self._stats['Bonuses'][bonus] += bonusFlat / STATS.get(bonus).divisor
                         critMultiInc += bonusInc
                     else:
                         self._stats['Bonuses'][bonus] += round(bonusFlat * (1 + bonusInc))
 
                 if hasattr(equipment, 'defenseType') and equipment.defenseType:
-                    if equipment.defenseType == 'armour':
-                        armour += equipment.defenseValue
-                    elif equipment.defenseType == 'evasion':
-                        evasion += equipment.defenseValue
-                    elif equipment.defenseType == 'energy_shield':
-                        es += equipment.defenseValue
+                    for defenseStat, defenseAmount in equipment.defenseParts.items():
+                        if defenseStat == 'armour':
+                            armour += defenseAmount
+                        elif defenseStat == 'evasion':
+                            evasion += defenseAmount
+                        elif defenseStat == 'energy_shield':
+                            es += defenseAmount
 
                 armour += equipment.implicits.get('armour', 0)
                 evasion += equipment.implicits.get('evasion', 0)
                 es += equipment.implicits.get('energy_shield', 0)
+
+                secondary = secondaryDefences(equipment)
+                armour += secondary.get('armour', 0)
+                evasion += secondary.get('evasion', 0)
+                es += secondary.get('energy_shield', 0)
 
                 if equipment.mythicAffix:
                     for line in equipment.mythicAffix.lines:
@@ -1221,11 +1000,13 @@ class Entity:
                     _, _, gIncEs = equipment.getStatBonuses('energy_shield')
                     globalEsInc += gIncEs
 
+        applyConditionalAffixes(self, int((self._baseHealth + healthFlat) * (1 + healthInc + self._getExtraBonuses('increased_health'))))
+
         for damageType in self._stats['Resistances'].keys(): # also caps all resistances to correct values
-            maxExtra = self._getExtraBonuses(f'max_{damageType}')
-            extra = self._getExtraBonuses(damageType)
+            maxExtra = self._getExtraBonuses(f'max_{damageType}') + self.modifiers.total(f'max_{damageType}_resistance')
+            extra = self._getExtraBonuses(damageType) + self.modifiers.total(f'{damageType}_resistance')
             self._stats['Max_Resistances'][damageType] = min(
-                self._stats['Max_Resistances'][damageType] + maxExtra, 90
+                self._stats['Max_Resistances'][damageType] + maxExtra, RESISTANCE_HARD_CAP
             )
             self._stats['Resistances'][damageType] = min(
                 self._stats['Resistances'][damageType] + extra,
@@ -1251,6 +1032,9 @@ class Entity:
         dmgInc += self._getExtraBonuses('increased_damage')
 
         self._damage = int((self._baseDamage + dmgFlat) * (1 + dmgInc))
+        flatDamage = self._baseDamage + dmgFlat
+        typedTotal = sum(typedDamage.values())
+        self._damageShares = {shareType: amount / max(flatDamage, typedTotal) for shareType, amount in typedDamage.items()} if typedTotal > 0 else {}
         self._maxHealth = int((self._maxHealth + healthFlat) * (1 + healthInc))
         self._maxStamina = self._baseMaxStamina + staminaFlat
         self._speed = (self._speed + spdFlat) * (1 + spdInc)
@@ -1258,11 +1042,8 @@ class Entity:
         self._speed = round(self._speed, 2)
 
         # cap bonuses
-        self._stats['Bonuses']['enemy_quantity'] = min(self._stats['Bonuses']['enemy_quantity'], 100)
-        self._stats['Bonuses']['stun_avoidance'] = min(self._stats['Bonuses']['stun_avoidance'], 100)
-        self._stats['Bonuses']['crit_resistance'] = min(self._stats['Bonuses']['crit_resistance'], 100)
-        self._stats['Bonuses']['resistance_penetration'] = min(self._stats['Bonuses']['resistance_penetration'], 200)
-        self._stats['Bonuses']['chance_to_block'] = min(self._stats['Bonuses']['chance_to_block'], 75)
+        for bonus in self._stats['Bonuses']:
+            self._stats['Bonuses'][bonus] = STATS.clamp(bonus, self._stats['Bonuses'][bonus])
 
         globalIncDef = self._stats['Bonuses']['increased_defenses'] / 100
         finalArmour = int(armour * (1 + globalArmourInc + globalIncDef))
@@ -1281,27 +1062,25 @@ class Entity:
 
         self._applyConditionalModifiers(conditionalLines, inCombat)
 
-        questBoard = getattr(self, '_questBoard', None)
-        if questBoard is not None:
-            questBoard.refreshStateChecks()
+        bus.emit(StatsRecalculated(self))
 
         if doPrint:
-            console.print("\n[bold cyan]Stats updated:[/bold cyan]")
-            console.print(f"[health]HP:[/health] {self._health} / {self._maxHealth}")
-            console.print(f"[damage]DMG:[/damage] {self._damage} |[{self._damageType}] Type: {self._damageType.title()}[/{self._damageType}]")
-            console.print(f"[speed]Speed:[/speed] {self._speed:.2f}")
+            bus.emit(Narration("\n[bold cyan]Stats updated:[/bold cyan]"))
+            bus.emit(Narration(f"[health]HP:[/health] {self._health} / {self._maxHealth}"))
+            bus.emit(Narration(f"[damage]DMG:[/damage] {self._damage} |[{self._damageType}] Type: {self._damageType.title()}[/{self._damageType}]"))
+            bus.emit(Narration(f"[speed]Speed:[/speed] {self._speed:.2f}"))
 
             resistances = {}
             for res, val in self._stats['Resistances'].items():
                 if val != 0:
                     resistances[res] = val
             if resistances:
-                console.print("\n[bold]Resistances:[/bold]")
+                bus.emit(Narration("\n[bold]Resistances:[/bold]"))
                 for r, v in resistances.items():
                     vMax = self._stats['Max_Resistances'][r]
-                    console.print(f"-  [{r}]{r.title()}[/{r}]: {v}% [dim](Max: {vMax}%)[/dim]")
+                    bus.emit(Narration(f"-  [{r}]{r.title()}[/{r}]: {v}% [dim](Max: {vMax}%)[/dim]"))
 
-            console.print()
+            bus.emit(Narration(""))
             pause()
 
     def _applyConditionalModifiers(self, conditionalLines: list, inCombat: bool):
@@ -1376,53 +1155,56 @@ class Entity:
 
     def useConsumable(self):
         if self.consumable.useable:
-            heal = int(self._maxHealth * self.consumable.healPercent)
+            heal = int(self._maxHealth * self.consumable.healPercent * consumableMultiplier(self))
             self.heal(heal, reason=self.consumable.name)
             self.consumable.usesRemaining -= 1
 
     def showInventory(self):
-        console.print("\n[bold cyan]=== INVENTORY ===[/bold cyan]")
+        bus.emit(Narration("\n[bold cyan]=== INVENTORY ===[/bold cyan]"))
         if not self._inventory:
-            console.print(" [dim]- Empty[/dim]")
+            bus.emit(Narration(" [dim]- Empty[/dim]"))
         else:
             for item, quantity in sorted(self._inventory.items()):
                 item = item.replace('_', ' ').title()
-                console.print(f" [cyan]- {item}:[/cyan] [gold]{quantity}[/gold]")
+                bus.emit(Narration(f" [cyan]- {item}:[/cyan] [gold]{quantity}[/gold]"))
 
     def showAbilities(self):
-        console.print("\n[bold cyan]=== abilities ===[/bold cyan]")
+        bus.emit(Narration("\n[bold cyan]=== abilities ===[/bold cyan]"))
         if not self._abilities:
             printWarning("No abilities learnt yet!")
             return
         for name, ability in self._abilities.items():
-            console.print(f" [bold]= {name} =[/bold]")
+            bus.emit(Narration(f" [bold]= {name} =[/bold]"))
             if ability.damageType:
                 damageTypeFormatted = f"[{ability.damageType}]{ability.damageType.title()}[/{ability.damageType}]"
-                console.print(f"  [dim]- Base Damage: {ability.baseDamage} + {ability.damageScaling*100:.0f}% of damage | Type: {damageTypeFormatted}[/dim]")
+                bus.emit(Narration(f"  [dim]- Base Damage: {ability.baseDamage} + {ability.damageScaling*100:.0f}% of damage | Type: {damageTypeFormatted}[/dim]"))
             if ability.healBase or ability.healPercent:
-                console.print(f"  [heal]- Heal: {ability.healBase} + {ability.healPercent*100:.0f}% Max HP[/heal]")
-            console.print(f"  [dim]- Cooldown: {ability.maxCooldown} turns[/dim]")
+                bus.emit(Narration(f"  [heal]- Heal: {ability.healBase} + {ability.healPercent*100:.0f}% Max HP[/heal]"))
+            bus.emit(Narration(f"  [dim]- Cooldown: {ability.maxCooldown} turns[/dim]"))
             costStr = formatAbilityCost(ability.resources, ability.staminaCost)
             if costStr != "-":
-                console.print(f"  [dim]- Cost: {costStr}[/dim]")
+                bus.emit(Narration(f"  [dim]- Cost: {costStr}[/dim]"))
             for line in formatEffectsDetailed(ability.effects):
-                console.print(f"  [buff]- {line}[/buff]")
+                bus.emit(Narration(f"  [buff]- {line}[/buff]"))
 
     def showCraftingInventory(self):
-        console.print('\n[cyan bold]=== Crafting Inventory ===[/cyan bold]')
+        bus.emit(Narration('\n[cyan bold]=== Crafting Inventory ===[/cyan bold]'))
         if not self._craftingInventory:
-            console.print("[dim]No runes in crafting inventory[/dim]")
+            bus.emit(Narration("[dim]No runes in crafting inventory[/dim]"))
             return
 
         for key, quantity in sorted(self._craftingInventory.items()):
             cat, rtype = key.split('_', 1)
             rune = getRuneObject(cat, rtype)
             console.print(rune)
-            console.print(f'[dim]Quantity: {quantity}[/dim]')
+            bus.emit(Narration(f'[dim]Quantity: {quantity}[/dim]'))
     
     # ===================================================================================== #
     # COMBAT HOOKS
-    # Called by CombatManager.performAttack/applyDamageWithDefenses in this order, per attack:
+    # Called by CombatManager.performAttack/applyDefenses in this order, per attack:
+    # onPrepareHit, onBeforeHit, onAttack, onHit, onDealDamage and onAfterMitigation take the Hit first and change it in place
+    # (hit.damage, hit.add, hit.convert, hit.retype ...) - they return nothing. onDamaged and onAfterAttack also take the Hit, but only to read it.
+    # The pre-hit hooks still take plain numbers.
     #   1. onBeforeDamage    (attacker) -> retarget/reroll before anything is finalised
     #   1.5. onMultihitActivated (Attacher) -> only called if a multihit is activated
     #   2. onBeforeCritRoll  (attacker) -> rollCritical() -> onAfterCritRoll (attacker)
@@ -1433,7 +1215,7 @@ class Entity:
     #        getArmourIgnorePercent (attacker)
     #        onAttack (attacker)
     #        getEffectiveEvasion / getEvasionRollCount / getEffectiveArmour (target) / onEnergyShieldBroken (target)
-    #          - used inside applyDamageWithDefenses while rolling evasion/armour/energy shield
+    #          - used inside applyDefenses while rolling evasion/armour/energy shield
     #        onHit (target)              - target reacts to the mitigated damage number
     #        onDealDamage (attacker)     - attacker reacts, before damage is actually applied
     #        onAfterMitigation (target)  - target's last chance to change finalDamage
@@ -1510,28 +1292,28 @@ class Entity:
         """Rewrite per class. Called the moment this entity's energy shield is reduced to 0."""
         pass
 
-    def onBeforeHit(self, finalDamage: int, damageType: str, attacker: Entity, combatManager) -> int:
-        """Rewrite per class. return finalDamage"""
-        return finalDamage
-
-    def onAfterMitigation(self, attacker: Entity, finalDamage: int, damageType: str, evaded: bool,
-                           armourDamagePrevented: int, esDamagePrevented: int, preMitigationDamage: int,
-                           combatManager) -> int:
-        """Rewrite per class. return finalDamage"""
-        return finalDamage
-
-    def onPrepareHit(self, target: Entity, targetUnit, finalDamage: int, damageType: str, combatManager) -> int:
-        """Rewrite per class. return finalDamage"""
-        return finalDamage
-
-    def onDamaged(self, attacker: Entity, damageReductionValue: int, armourDamagePrevented: int, combatManager):
-        """Rewrite per class"""
+    def onBeforeHit(self, hit, attacker: Entity, combatManager):
+        """Rewrite per class. Mutate `hit` in place; return nothing."""
         pass
 
-    def onDealDamage(self, target: Entity, targetUnit, finalDamage: int, damageType: str, evaded: bool,
-                      armourDamagePrevented: int, esDamagePrevented: int, combatManager) -> int:
-        """Rewrite per class. return finalDamage"""
-        return finalDamage
+    def onAfterMitigation(self, hit, attacker: Entity, evaded: bool,
+                           armourDamagePrevented: int, esDamagePrevented: int, preMitigationDamage: int,
+                           combatManager):
+        """Rewrite per class. Mutate `hit` in place; return nothing."""
+        pass
+
+    def onPrepareHit(self, hit, target: Entity, targetUnit, combatManager):
+        """Rewrite per class. Mutate `hit` in place; return nothing."""
+        pass
+
+    def onDamaged(self, hit, attacker: Entity, damageReductionValue: int, combatManager):
+        """Rewrite per class. The hit has already landed, so it is for reading: hit.total, hit.armourPrevented, hit.shieldPrevented, hit.parts"""
+        pass
+
+    def onDealDamage(self, hit, target: Entity, targetUnit, evaded: bool,
+                      armourDamagePrevented: int, esDamagePrevented: int, combatManager):
+        """Rewrite per class. Mutate `hit` in place; return nothing."""
+        pass
 
     def onExecuteCheck(self, target: Entity, combatManager) -> bool:
         """Return true if executed, false if not. execute_threshold is stored as whole percentage points."""
@@ -1562,9 +1344,9 @@ class Entity:
     def onAbilityCast(self, ability: Ability, combatManager):
         return
 
-    def onAttack(self, damageDealt: int, damageType: str, target, combatManager, ability: Ability, crit: bool = False):
+    def onAttack(self, hit, target, combatManager, ability: Ability, crit: bool = False):
         """Target should be combatUnit. Fires once per target before mitigation (once per multihit)."""
-        durabilityLoss = max(1, damageDealt // 25)
+        durabilityLoss = max(1, int(hit.damage // 25)) # durability is a whole number even though damage is now a decimal
         if self._equipment.get('weapon'):
             weapon = self._equipment.get('weapon')
             weapon.durability = max(0, weapon.durability - (durabilityLoss // max(1, weapon.level // 10)))
@@ -1591,10 +1373,8 @@ class Entity:
             if chance > 0 and random.random() * 100 < chance:
                 self._queueEffect(factory())
 
-        return damageDealt, damageType
-
-    def onHit(self, damageTaken: int, damageType: str, crit: bool, attacker: Entity, combatManager):
-        durabilityLoss = max(1, damageTaken // 30)
+    def onHit(self, hit, crit: bool, attacker: Entity, combatManager):
+        durabilityLoss = max(1, int(hit.damage // 30))
         for slot in ['head', 'chest', 'legs', 'feet', 'offhand']:
             if self._equipment.get(slot):
                 armour = self._equipment.get(slot)
@@ -1604,8 +1384,6 @@ class Entity:
                     self.unequip(slot, True, False)
 
         self._stamina = min(self._maxStamina, self._stamina + self._stats['Bonuses']['stamina_on_hit'])
-
-        return damageTaken, damageType
 
     def onKill(self, entity: Entity=None, attackData: Dict=None, combatManager=None) -> Optional[Dict]:
         """Rewrite per class. Call super() first (applies health/stamina on kill), always return None/dict\n
@@ -1620,17 +1398,22 @@ class Entity:
         """Rewrite per class"""
         pass
 
+    def onHealClipped(self, lostAmount: int, reason: Optional[str] = None):
+        """Rewrite per class. Called when _healCeiling() cut part of a heal off, with how much it cut"""
+        pass
+
     def onCrit(self, targets: list[Entity], combatManager, critDamage: int) -> int:
         """Rewrite per class, called when dealing a critical hit. Returns critDamage"""
         return critDamage
 
     def onCriticallyHit(self, attacker: Entity, combatManager, critDamage: int, damageType: str) -> int:
         """Use super before overwriting, called when being critically hit. Reduces damage dealt by crit resistance. Returns critDamage"""
-        critDamage = int(critDamage * (1 - (self._stats['Bonuses']['crit_resistance'] / 100)))
+        critDamage = critDamage * (1 - (self._stats['Bonuses']['crit_resistance'] / 100))
         return critDamage
 
     def onTurnStart(self, combatManager):
         """Recalculates stats for temp + permanent additions, use at end of onTurnStart methods"""
+        bus.emit(TurnStarted(self))
         self._recalculateStats(False, True)
         heal = self._stats['Bonuses']['hp_regen']
         if heal != 0:
@@ -1642,13 +1425,8 @@ class Entity:
         if self._foodBuff is not None:
             self._foodBuff['turnsRemaining'] -= 1
             if self._foodBuff['turnsRemaining'] <= 0:
-                prefix = self._foodBuff.get('prefix')
-                suffix = self._foodBuff.get('suffix')
-                if prefix:
-                    self._stats['Temporary'][prefix['stat']] -= prefix['value']
-                if suffix:
-                    self._stats['Temporary'][suffix['stat']] -= suffix['value']
-                console.print(f"[dim]Your food's effects have worn off.[/dim]")
+                self.modifiers.remove('food')
+                bus.emit(Narration(f"[dim]Your food's effects have worn off.[/dim]"))
                 self._foodBuff = None
                 self._recalculateStats(False, True)
 
@@ -1659,17 +1437,20 @@ class Entity:
     def onCombatStart(self, combatManager, combatUnit):
         """Assigns given combatUnit to self. run at the start of each onCombatStart"""
         self.combatUnit = combatUnit
+        self.combatState = {}
         self._emergencyRevivalUsedThisCombat = False
+        if self.hasLiveConditionalModifiers():
+            self._recalculateStats(False, True) # so conditions that hold from the first moment (evasion until hit) are in place before anyone acts
 
     def onCombatEnd(self):
         """Sets all temporary stats to 0 and sets self.combatUnit to None, use at end of onCombatEnd methods."""
-        for stat in self._stats['Temporary'].keys():
-            self._stats['Temporary'][stat] = 0
+        self.modifiers.clearCombat()
+        self.combatState = {}
         self.combatUnit = None
         self.consumable.usesRemaining = self.consumable.maxUses
 
-    def onAfterAttack(self, target: Entity, targetUnit, finalDamage: int, combatManager):
-        """Rewrite per class. No return"""
+    def onAfterAttack(self, hit, target: Entity, targetUnit, combatManager):
+        """Rewrite per class. The hit has already landed, so it is for reading. No return"""
         pass
 
 ...

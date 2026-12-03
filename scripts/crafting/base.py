@@ -63,7 +63,7 @@ class CraftingItem:
     def deserialise(cls, data):
         rune = cls()
         rune.name = data.get('name', 'Rune')
-        rune.description = data.get('descripton', 'A crafting item')
+        rune.description = data.get('description', 'A crafting item')
         rune.successEntropy = data.get('successEntropy', 0.0)
         rune.partialSuccessEntropy = data.get('partialSuccessEntropy', 0.0)
         rune.minAffixLevel = data.get('minAffixLevel', None)
@@ -80,7 +80,30 @@ class CraftingItem:
         string = f"[cyan bold]Name:[/cyan bold] {self.name}\n[cyan bold]Description:[/cyan bold] {self.description}\n[red3]Entropy Added:[/red3] {self.successEntropy} | [dim]Minimum Item Level: {self.minItemLevel}[/dim]"
         return string
 
+    requiresCraftable: bool = True
+    checksItemLevel: bool = True
+    emptySlotKind: Optional[str] = None # 'prefix' / 'suffix' limits getRandomEmptySlot, None means either
+
     def apply(self, item, player=None) -> CraftResult:
-        return NotImplementedError
+        blocked = self.checkPreconditions(item)
+        if blocked:
+            return blocked
+        result = self.craft(item, player)
+        item.refreshIfStale() # runes no longer have to remember update() and _generateName()
+        return result
+
+    def checkPreconditions(self, item) -> Optional[CraftResult]:
+        if self.requiresCraftable and not item.craftable:
+            return CraftResult(outcome=CraftOutcome.NO_EFFECT, message='Item cannot be modified')
+        if self.checksItemLevel and self.minItemLevel is not None and item.level < self.minItemLevel:
+            return CraftResult(outcome=CraftOutcome.NO_EFFECT, message='Item level is too low')
+        return None
+
+    def craft(self, item, player=None) -> CraftResult:
+        raise NotImplementedError
+
+    def getRandomEmptySlot(self, item):
+        slots = item.emptySlots(self.emptySlotKind)
+        return random.choice(slots) if slots else None
 
 ...

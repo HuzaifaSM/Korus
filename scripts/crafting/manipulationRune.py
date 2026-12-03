@@ -2,6 +2,7 @@ from .base import CraftingItem, CraftOutcome, CraftResult
 from scripts.items.affixes import MAX_TIERS, Affix, AFFIX_POOL, getTierVariants, getTieredAffix, resolveAffixPoolKey
 import random
 from typing import Dict, List
+from ..stats import STATS
 
 def tierPower(tier: int) -> int:
     return int((tier ** 2) * 0.9)
@@ -42,17 +43,9 @@ class FusionRune(CraftingItem):
         rune.tierEfficiency = data.get('tierEfficiency', 1.0)
         return rune
 
-    def getRandomEmptySlot(self, item):
-        emptyPrefixes = [s for s in item.prefixSlots if s.isEmpty]
-        emptySuffixes = [s for s in item.suffixSlots if s.isEmpty]
-        allEmpty = emptyPrefixes + emptySuffixes
-        if not allEmpty:
-            return None
-        return random.choice(allEmpty)
-    
     def getFilledSlots(self, item, amount: int = 1):
-        prefixes = [s for s in item.prefixSlots if not s.isEmpty and not s.locked]
-        suffixes = [s for s in item.suffixSlots if not s.isEmpty and not s.locked]
+        prefixes = item.filledSlots('prefix', unlocked=True)
+        suffixes = item.filledSlots('suffix', unlocked=True)
         allFilled = prefixes + suffixes
         if not allFilled:
             return None
@@ -180,11 +173,7 @@ class FusionRune(CraftingItem):
         )
         newAffix.rollValue()
         addSlot.affix = newAffix
-        if newAffix.stat == 'durability':
-            if newAffix.isFlat:
-                item.durability += newAffix.value
-            else:
-                item.durability = int(item.durability * (1 + (newAffix.value / 100)))
+        STATS.affixAdded(item, newAffix)
 
         item.update()
         item._generateName()
@@ -491,9 +480,7 @@ class SacrificeRune(CraftingItem):
         return rune
 
     def getFilledSlots(self, item):
-        filled = [s for s in item.prefixSlots + item.suffixSlots
-                  if not s.isEmpty and not s.locked]
-        return filled
+        return item.filledSlots(unlocked=True)
 
     def apply(self, item, player=None):
         if not item.craftable:
@@ -563,11 +550,7 @@ class SacrificeRune(CraftingItem):
         )
         newAffix.rollValue()
         targetSlot.affix = newAffix
-        if newAffix.stat == 'durability':
-            if newAffix.isFlat:
-                item.durability += newAffix.value
-            else:
-                item.durability = int(item.durability * (1 + (newAffix.value / 100)))
+        STATS.affixAdded(item, newAffix)
         sacrifice.affix = None # only removed on success, otherwise kept, so placing here means it won't change if rune failed
 
         item.update()

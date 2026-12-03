@@ -16,12 +16,8 @@ class BaseMasteryRune(CraftingItem):
         rune.masteryToAdd = data.get('masteryToAdd', 1.0)
         return rune
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
         
         if item.level < self.minItemLevel:
             return CraftResult(

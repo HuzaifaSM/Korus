@@ -1,7 +1,11 @@
 from .base import Player, DIVINE_RES, OTHERWORLD_RES, ALL_RES
 from scripts.styles import console
+from scripts.mathUtils import roundHalfUp
 from copy import deepcopy
 import random
+from scripts.events.bus import bus
+from scripts.events.events import Narration
+from scripts.input.inputProvider import ask
 
 WRETCH_DESCRIPTIONS = {
     "Wretch": "[class_wretch]An outcast mage, revelling in the torture of flesh and blood.[/class_wretch]\n"
@@ -47,26 +51,30 @@ WRETCH_DESCRIPTIONS = {
 }
 
 class Wretch(Player):
+    INIT_VALUES = {
+        'maxBloodSpikeStacks': 10,
+        'pendingSkeleton': None,
+    }
+    COMBAT_VALUES = {
+        'under40LastTurn': False,
+        'under20LastTurn': False,
+        'above60LastTurn': True,
+        'lifestealFromMissingHp': 0,
+        'divineOtherworldDamageTaken': 0,
+        'healthLost': 0,
+        'bloodScent': 0,
+        'necrosisApplied': 0,
+        'bloodSpikeApplied': 0,
+        'rotTurns': 0,
+        'abilityUsedEnergyShield': False,
+        'skeletonUsedThisBattle': False,
+        'skeletonTurns': 0,
+        'currentSkeleton': None,
+    }
+
     def __init__(self, name, health = 65, damage = 4, damageType = "dark", speed = 0.95):
         super().__init__(name, health, damage, 0.05, 1.5, damageType, speed, className="Wretch", classDescription=WRETCH_DESCRIPTIONS["Wretch"])
-        self.maxBloodSpikeStacks = 10
-        self.lifestealFromMissingHp = 0
 
-        self.under40LastTurn = False
-        self.under20LastTurn = False
-        self.above60LastTurn = True
-
-        self.divineOtherworldDamageTaken = 0
-        self.healthLost = 0
-        self.bloodScent = 0
-        self.bloodSpikeApplied = 0
-        self.necrosisApplied = 0
-        self.rotTurns = 0
-        self.currentSkeleton = None
-        self.skeletonTurns = 0
-        self.pendingSkeleton = None
-        self.skeletonUsedThisBattle = False
-        self.abilityUsedEnergyShield = False
 
     def spendHealthForAbility(self, amount):
         self.abilityUsedEnergyShield = False
@@ -76,7 +84,7 @@ class Wretch(Player):
             amount -= fromShield
             if fromShield > 0:
                 self.abilityUsedEnergyShield = True
-                console.print(f"[cyan]Exsanguinator: {fromShield} of the ability's Health cost was paid with Energy Shield![/cyan]")
+                bus.emit(Narration(f"[cyan]Exsanguinator: {fromShield} of the ability's Health cost was paid with Energy Shield![/cyan]"))
 
         if amount > 0:
             super().spendHealthForAbility(amount)
@@ -84,22 +92,22 @@ class Wretch(Player):
     def gainBloodScent(self):
         if self._ascendancy == 'Plaguebearer':
             self.bloodScent = min(5, self.bloodScent + 1)
-            self._stats['Temporary']['lifesteal'] += 2
-            self._stats['Temporary']['speed'] += 0.05
+            self._tempAdd('lifesteal', 2)
+            self._tempAdd('speed', 0.05)
 
     def consumeBloodScent(self) -> int:
         stacks = self.bloodScent
         if stacks > 0:
-            self._stats['Temporary']['lifesteal'] -= 2 * stacks
-            self._stats['Temporary']['speed'] -= 0.05 * stacks
+            self._tempAdd('lifesteal', -(2 * stacks))
+            self._tempAdd('speed', -(0.05 * stacks))
             self.bloodScent = 0
         return stacks
 
     def gainRot(self):
         if self._ascendancy == 'Necrose':
             if self.rotTurns == 0:
-                self._stats['Temporary']['speed'] += 0.2
-                self._stats['Temporary']['crit_multi'] -= 0.5
+                self._tempAdd('speed', 0.2)
+                self._tempAdd('crit_multi', -0.5)
             self.rotTurns = 3
 
     def _convertToSkeleton(self, enemy, executed=False):
@@ -135,7 +143,7 @@ class Wretch(Player):
         super().onKill()
         if self._ascendancy == 'Necromancer':
             if not self.skeletonUsedThisBattle and self.skeletonTurns <= 0:
-                choice = console.input(
+                choice = ask(
                     f"[dark_red]Necromancer: Convert {entity._name} into a skeleton to fight alongside you? [/dark_red][dim](y/n)[/dim]\n> "
                 ).strip().lower()
                 if choice == 'y':
@@ -145,17 +153,17 @@ class Wretch(Player):
 
                     if combatManager and len(combatManager.allAlive) == 0:
                         self.pendingSkeleton = skeleton
-                        console.print(f"[dark_red]{skeleton._name} will join you at the start of your next battle![/dark_red]")
+                        bus.emit(Narration(f"[dark_red]{skeleton._name} will join you at the start of your next battle![/dark_red]"))
                     else:
                         self.currentSkeleton = skeleton
                         self.skeletonTurns = 3
-                        console.print(f"[dark_red]{skeleton._name} rises to fight alongside you for 3 turns![/dark_red]")
+                        bus.emit(Narration(f"[dark_red]{skeleton._name} rises to fight alongside you for 3 turns![/dark_red]"))
 
         if self._ascendancy == 'Exsanguinator':
             if combatManager and len(combatManager.allAlive) > 0:
-                dmg = int(entity._maxHealth * 0.2)
+                dmg = entity._maxHealth * 0.2
                 pick = random.choice(combatManager.allAlive)
-                console.print(f"[asc_exsanguinator]Exsanguinator: {pick._name} takes 20% of {entity._name}'s Max HP as Dark damage![/asc_exsanguinator]")
+                bus.emit(Narration(f"[asc_exsanguinator]Exsanguinator: {pick._name} takes 20% of {entity._name}'s Max HP as Dark damage![/asc_exsanguinator]"))
                 pick.damage(dmg, 'dark')
             else:
                 heal = int(self._maxHealth * 0.1)
@@ -171,24 +179,24 @@ class Wretch(Player):
             if healPct:
                 heal = int(self._maxHealth * healPct / 100)
                 self.heal(heal, False)
-                console.print(f"[class_wretch]{ability.name} claims its due! Healed {heal} HP.[/class_wretch]")
+                bus.emit(Narration(f"[class_wretch]{ability.name} claims its due! Healed {heal} HP.[/class_wretch]"))
 
             if onKillFx.get('grant_rot') and self._ascendancy == 'Necrose':
                 self.gainRot()
-                console.print(f"[asc_necrose]Necrose: {ability.name} grants Rot.[/asc_necrose]")
+                bus.emit(Narration(f"[asc_necrose]Necrose: {ability.name} grants Rot.[/asc_necrose]"))
 
         return {}
 
     def onExecuteCheck(self, target, combatManager):
         threshold = (self._stats['Bonuses']['execute_threshold'] / 100) + (0.02 * target.bloodSpike)
         if target.bloodSpike > 0 and target._health <= (target._maxHealth * threshold):
-            console.print(f"[class_wretch]Wretch: {target._name} has been Executed from Blood Spike![/class_wretch]")
+            bus.emit(Narration(f"[class_wretch]Wretch: {target._name} has been Executed from Blood Spike![/class_wretch]"))
 
             if self._ascendancy == 'Necromancer':
                 otherEnemies = [e for e in combatManager.allAlive if e != target]
                 if otherEnemies:
                     victim = random.choice(otherEnemies)
-                    console.print(f"[dark_red]Necromancer: {target._name} lashes out at {victim._name} before dying![/dark_red]")
+                    bus.emit(Narration(f"[dark_red]Necromancer: {target._name} lashes out at {victim._name} before dying![/dark_red]"))
                     victim.damage(target._damage, target._damageType)
                     combatManager.checkDead(victim)
 
@@ -199,9 +207,9 @@ class Wretch(Player):
 
             if self._ascendancy == 'Bloodletter':
                 dmgMult = 0.01 * target.bloodSpike
-                console.print(f'[dim red1]Bloodletter: All enemies take {int(dmgMult*100)}% of their Max HP as True Damage![/dim red1]')
+                bus.emit(Narration(f'[dim red1]Bloodletter: All enemies take {int(dmgMult*100)}% of their Max HP as True Damage![/dim red1]'))
                 for e in combatManager.allAlive:
-                    dmg = int(e._maxHealth * dmgMult)
+                    dmg = e._maxHealth * dmgMult
                     e.damage(dmg, 'true')
 
             elif self._ascendancy == 'Plaguebearer':
@@ -224,28 +232,40 @@ class Wretch(Player):
             return 0.15
         return super().getArmourIgnorePercent()
 
-    def onPrepareHit(self, target, targetUnit, finalDamage, damageType, combatManager):
-        finalDamage = super().onPrepareHit(target, targetUnit, finalDamage, damageType, combatManager)
+    def onPrepareHit(self, hit, target, targetUnit, combatManager):
+        finalDamage = hit.damage
+        damageType = hit.primary
+        hit.damage = finalDamage
+        hit.retype(damageType)
+        super().onPrepareHit(hit, target, targetUnit, combatManager)
+        finalDamage = hit.damage
         if target.bloodSpike < self.maxBloodSpikeStacks:
             gain = 1 + self._stats['Bonuses'].get('blood_spike_gain_flat', 0)
             target.bloodSpike = min(self.maxBloodSpikeStacks, target.bloodSpike + gain)
             if self._ascendancy == 'Necrose':
                 self.bloodSpikeApplied += gain
-        return finalDamage
+        hit.damage = finalDamage
+        return
 
-    def onAfterMitigation(self, attacker, finalDamage, damageType, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager):
-        finalDamage = super().onAfterMitigation(attacker, finalDamage, damageType, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager)
+    def onAfterMitigation(self, hit, attacker, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager):
+        finalDamage = hit.damage
+        damageType = hit.primary
+        hit.damage = finalDamage
+        hit.retype(damageType)
+        super().onAfterMitigation(hit, attacker, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager)
+        finalDamage = hit.damage
         if self._ascendancy == 'Bloodletter':
-            reflect = int(self.healthLost * 0.05)
-            console.print(f"[asc_bloodletter]Bloodletter: {attacker._name} takes {reflect} Dark Damage from 5% of {self._name}'s Health lost this combat![/asc_bloodletter]")
+            reflect = self.healthLost * 0.05
+            bus.emit(Narration(f"[asc_bloodletter]Bloodletter: {attacker._name} takes {roundHalfUp(reflect)} Dark Damage from 5% of {self._name}'s Health lost this combat![/asc_bloodletter]"))
             attacker.damage(reflect, 'dark', attacker.combatUnit)
         elif self._ascendancy == 'Plaguebearer' and attacker.bloodSpike == 7:
             attacker._logDamage(f"{self._name}'s Blood Spike (Plaguebearer)", percent=-0.2)
-            finalDamage = int(finalDamage * 0.8)
+            finalDamage = finalDamage * 0.8
         elif self._ascendancy == 'Necrose':
             attacker.applyNecrosis()
             self.necrosisApplied += 1
-        return finalDamage
+        hit.damage = finalDamage
+        return
 
     def onAbilityCast(self, ability, combatManager):
         super().onAbilityCast(ability, combatManager)
@@ -258,18 +278,18 @@ class Wretch(Player):
             gained = int(self.maxEnergyShield * pct)
             if gained > 0:
                 self._stats['energy_shield'] = min(self.maxEnergyShield, self.energyShield + gained)
-                console.print(f"[asc_exsanguinator]Exsanguinator: {ability.name} grants {gained} Energy Shield.[/asc_exsanguinator]")
+                bus.emit(Narration(f"[asc_exsanguinator]Exsanguinator: {ability.name} grants {gained} Energy Shield.[/asc_exsanguinator]"))
 
         if self._ascendancy == 'Bloodletter' and 'consume_stored_damage' in ability.tags and ability.category == 'buff':
             fx = ability.effects.get('self', {}).get('consume_stored_damage', {})
             stored = self.divineOtherworldDamageTaken
             if stored > 0:
                 healPct = fx.get('heal_percent_of_stored', 0) / 100
-                healAmt = int(stored * healPct)
+                healAmt = stored * healPct
                 self.divineOtherworldDamageTaken = 0
                 if healAmt > 0:
                     self.heal(healAmt, False)
-                    console.print(f"[asc_bloodletter]Bloodletter: {ability.name} converts {stored} stored damage into {healAmt} healing.[/asc_bloodletter]")
+                    bus.emit(Narration(f"[asc_bloodletter]Bloodletter: {ability.name} converts {roundHalfUp(stored)} stored damage into {roundHalfUp(healAmt)} healing.[/asc_bloodletter]"))
 
         if self._ascendancy == 'Plaguebearer' and 'bonus_blood_scent_on_hit' in ability.tags:
             fx = ability.effects.get('self', {}).get('gain_blood_scent', {})
@@ -277,7 +297,7 @@ class Wretch(Player):
             if stacks > 0:
                 for _ in range(stacks):
                     self.gainBloodScent()
-                console.print(f"[asc_plaguebearer]Plaguebearer: {ability.name} grants {stacks} stack(s) of Blood Scent.[/asc_plaguebearer]")
+                bus.emit(Narration(f"[asc_plaguebearer]Plaguebearer: {ability.name} grants {stacks} stack(s) of Blood Scent.[/asc_plaguebearer]"))
 
         if self._ascendancy == 'Necrose' and 'necrosis_shield_bonus' in ability.tags:
             fx = ability.effects.get('self', {}).get('necrosis_shield_bonus', {})
@@ -285,7 +305,7 @@ class Wretch(Player):
             gained = int(self._maxHealth * pctPerPoint * self.necrosisApplied)
             if gained > 0:
                 self._shield += gained
-                console.print(f"[asc_necrose]Necrose: {ability.name} grants {gained} Shield from {self.necrosisApplied} Necrosis applied this combat.[/asc_necrose]")
+                bus.emit(Narration(f"[asc_necrose]Necrose: {ability.name} grants {gained} Shield from {self.necrosisApplied} Necrosis applied this combat.[/asc_necrose]"))
 
         if self._ascendancy == 'Necromancer':
             if 'extend_skeleton' in ability.tags and self.currentSkeleton and self.skeletonTurns > 0:
@@ -293,7 +313,7 @@ class Wretch(Player):
                 turns = fx.get('turns', 0)
                 if turns > 0:
                     self.skeletonTurns += turns
-                    console.print(f"[asc_necromancer]Necromancer: {self.currentSkeleton._name} is bound for {turns} more turn(s).[/asc_necromancer]")
+                    bus.emit(Narration(f"[asc_necromancer]Necromancer: {self.currentSkeleton._name} is bound for {turns} more turn(s).[/asc_necromancer]"))
 
             if 'command_skeleton' in ability.tags and combatManager and self.currentSkeleton and self.skeletonTurns > 0:
                 fx = ability.effects.get('self', {}).get('command_skeleton', {})
@@ -301,8 +321,14 @@ class Wretch(Player):
                 for _ in range(extraAttacks):
                     combatManager.resolveSkeletonAttack(self)
 
-    def onAttack(self, damageDealt, damageType, target, combatManager, ability, crit):
-        damageDealt, damageType = super().onAttack(damageDealt, damageType, target, combatManager, ability, crit)
+    def onAttack(self, hit, target, combatManager, ability, crit):
+        damageDealt = hit.damage
+        damageType = hit.primary
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        super().onAttack(hit, target, combatManager, ability, crit)
+        damageDealt = hit.damage
+        damageType = hit.primary
 
         targetEntity = target.entity if target else None
 
@@ -315,7 +341,7 @@ class Wretch(Player):
                     entity.bloodSpike += gained
                     if self._ascendancy == 'Necrose':
                         self.bloodSpikeApplied += gained
-                    console.print(f"[class_wretch]Wretch: {ability.name} applies {gained} extra stack(s) of Blood Spike to {entity._name}![/class_wretch]")
+                    bus.emit(Narration(f"[class_wretch]Wretch: {ability.name} applies {gained} extra stack(s) of Blood Spike to {entity._name}![/class_wretch]"))
 
         if ability and targetEntity:
             if self._ascendancy == 'Exsanguinator' and 'consumes_target_spike' in ability.tags and targetEntity.bloodSpike > 0:
@@ -325,20 +351,20 @@ class Wretch(Player):
                 stacksConsumed = targetEntity.bloodSpike
                 targetEntity.bloodSpike = 0
                 self._logDamage(f"Consumed {stacksConsumed} Blood Spike (Exsanguinator)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = int(damageDealt * (1 + (dmgPerStack * stacksConsumed)))
+                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
                 healAmt = healPerStack * stacksConsumed
                 if healAmt > 0:
                     self.heal(healAmt, False)
-                console.print(f"[asc_exsanguinator]Exsanguinator: {ability.name} drains {stacksConsumed} Blood Spike! +{int(dmgPerStack * stacksConsumed * 100)}% Damage, healed {healAmt} HP.[/asc_exsanguinator]")
+                bus.emit(Narration(f"[asc_exsanguinator]Exsanguinator: {ability.name} drains {stacksConsumed} Blood Spike! +{int(dmgPerStack * stacksConsumed * 100)}% Damage, healed {healAmt} HP.[/asc_exsanguinator]"))
 
             if self._ascendancy == 'Bloodletter' and 'bonus_from_health_lost' in ability.tags and self.healthLost > 0:
                 fx = ability.effects.get('self', {}).get('health_lost_scaling', {})
                 pct = fx.get('percent_per_health_lost', 0) / 100
-                bonus = int(self.healthLost * pct)
+                bonus = self.healthLost * pct
                 if bonus > 0:
-                    self._logDamage(f"{self.healthLost} Health Lost this Combat (Bloodletter)", flat=bonus)
+                    self._logDamage(f"{roundHalfUp(self.healthLost)} Health Lost this Combat (Bloodletter)", flat=bonus)
                     damageDealt += bonus
-                    console.print(f"[asc_bloodletter]Bloodletter: {ability.name} draws on {self.healthLost} lost Health this combat for +{bonus} Damage.[/asc_bloodletter]")
+                    bus.emit(Narration(f"[asc_bloodletter]Bloodletter: {ability.name} draws on {roundHalfUp(self.healthLost)} lost Health this combat for +{roundHalfUp(bonus)} Damage.[/asc_bloodletter]"))
 
             if self._ascendancy == 'Bloodletter' and 'consume_stored_damage' in ability.tags:
                 fx = ability.effects.get('self', {}).get('consume_stored_damage', {})
@@ -346,15 +372,15 @@ class Wretch(Player):
                 if stored > 0:
                     healPct = fx.get('heal_percent_of_stored', 0) / 100
                     dmgPct = fx.get('damage_percent_of_stored', 0) / 100
-                    healAmt = int(stored * healPct)
-                    dmgAmt = int(stored * dmgPct)
+                    healAmt = stored * healPct
+                    dmgAmt = stored * dmgPct
                     self.divineOtherworldDamageTaken = 0
                     if healAmt > 0:
                         self.heal(healAmt, False)
                     if dmgAmt > 0:
-                        self._logDamage(f"Consumed {stored} Stored Damage (Bloodletter)", flat=dmgAmt)
+                        self._logDamage(f"Consumed {roundHalfUp(stored)} Stored Damage (Bloodletter)", flat=dmgAmt)
                         damageDealt += dmgAmt
-                    console.print(f"[asc_bloodletter]Bloodletter: {ability.name} converts {stored} stored damage - healed {healAmt} HP, +{dmgAmt} Damage.[/asc_bloodletter]")
+                    bus.emit(Narration(f"[asc_bloodletter]Bloodletter: {ability.name} converts {roundHalfUp(stored)} stored damage - healed {roundHalfUp(healAmt)} HP, +{roundHalfUp(dmgAmt)} Damage.[/asc_bloodletter]"))
 
             if self._ascendancy == 'Plaguebearer' and 'consume_blood_scent' in ability.tags and self.bloodScent > 0:
                 fx = ability.effects.get('self', {}).get('consume_blood_scent', {})
@@ -370,7 +396,7 @@ class Wretch(Player):
                     for e in combatManager.allAlive:
                         e.bloodSpike = min(self.maxBloodSpikeStacks, e.bloodSpike + spreadAmt)
                 spreadMsg = f", spread {spreadAmt} Blood Spike to all enemies" if spreadAmt > 0 else ""
-                console.print(f"[asc_plaguebearer]Plaguebearer: {ability.name} consumes {stacksConsumed} Blood Scent! +{bonus} Damage{spreadMsg}.[/asc_plaguebearer]")
+                bus.emit(Narration(f"[asc_plaguebearer]Plaguebearer: {ability.name} consumes {stacksConsumed} Blood Scent! +{bonus} Damage{spreadMsg}.[/asc_plaguebearer]"))
 
             if self._ascendancy == 'Necrose' and 'bonus_necrosis_on_hit' in ability.tags:
                 fx = ability.effects.get('target', {}).get('necrosis', {})
@@ -391,32 +417,40 @@ class Wretch(Player):
                 damageDealt += bonus
                 if healAmt > 0:
                     self.heal(healAmt, False)
-                console.print(f"[asc_necrose]Necrose: {ability.name} harvests {stacksConsumed} Necrosis! +{bonus} Damage, healed {healAmt} HP.[/asc_necrose]")
+                bus.emit(Narration(f"[asc_necrose]Necrose: {ability.name} harvests {stacksConsumed} Necrosis! +{bonus} Damage, healed {healAmt} HP.[/asc_necrose]"))
 
         if self._health < (0.4 * self._maxHealth) and damageType == 'dark':
             self._logDamage("Below 40% Health (Wretch)", percent=0.2)
-            damageDealt = int(damageDealt * 1.2)
+            damageDealt = damageDealt * 1.2
 
         if self._ascendancy == 'Bloodletter' and self.under20LastTurn and damageType == 'dark':
             self._logDamage("Below 20% Health (Bloodletter)", percent=0.3)
-            damageDealt = int(damageDealt * 1.3)
+            damageDealt = damageDealt * 1.3
 
         if self._ascendancy == 'Plaguebearer' and self.bloodScent > 0:
             self._logDamage(f"Blood Scent ({self.bloodScent} stacks)", percent=0.1 * self.bloodScent)
-            damageDealt = int(damageDealt * (1 + (0.1 * self.bloodScent)))
+            damageDealt = damageDealt * (1 + (0.1 * self.bloodScent))
 
         elif self._ascendancy == 'Necrose' and (self.bloodSpikeApplied > 0 or self.necrosisApplied > 0):
             total = self.bloodSpikeApplied + self.necrosisApplied
             self._logDamage(f"Blood Spike + Necrosis Applied ({total}) (Necrose)", percent=0.02 * total)
-            damageDealt = int(damageDealt * (1 + (0.02 * total)))
+            damageDealt = damageDealt * (1 + (0.02 * total))
             if self.rotTurns > 0:
                 self._logDamage("Rot (Necrose)", percent=0.25)
-                damageDealt = int(damageDealt * 1.25)
+                damageDealt = damageDealt * 1.25
 
-        return damageDealt, damageType
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        return
 
-    def onHit(self, damageTaken, damageType, crit = False, attacker = None, combatManager=None):
-        damageTaken, damageType = super().onHit(damageTaken, damageType, crit, attacker, combatManager)
+    def onHit(self, hit, crit = False, attacker = None, combatManager = None):
+        damageTaken = hit.damage
+        damageType = hit.primary
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        super().onHit(hit, crit, attacker, combatManager)
+        damageTaken = hit.damage
+        damageType = hit.primary
         if self._ascendancy == 'Bloodletter':
             self.healthLost += damageTaken
             if damageType in DIVINE_RES or damageType in OTHERWORLD_RES:
@@ -424,9 +458,11 @@ class Wretch(Player):
 
         if self._ascendancy == 'Necrose' and self.under40LastTurn:
             attacker._logDamage(f"{self._name}'s Necrose (Below 40% Health)", percent=-0.05)
-            damageTaken = int(damageTaken * 0.95)
+            damageTaken = damageTaken * 0.95
 
-        return damageTaken, damageType
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        return
 
     def onCrit(self, targets, combatManager, critDamage):
         if self._ascendancy == 'Exsanguinator':
@@ -442,8 +478,8 @@ class Wretch(Player):
 
         elif self._ascendancy == 'Necrose':
             perc = 0.05 * attacker.necrosis
-            reflect = int(critDamage * perc)
-            console.print(f"[asc_necrose]Necrose: Reflected [/asc_necrose]{int(perc*100)}[asc_necrose]% of the damage to the enemy![/asc_necrose]")
+            reflect = critDamage * perc
+            bus.emit(Narration(f"[asc_necrose]Necrose: Reflected [/asc_necrose]{int(perc*100)}[asc_necrose]% of the damage to the enemy![/asc_necrose]"))
             critDamage -= reflect
             attacker.damage(reflect, damageType)
 
@@ -453,92 +489,74 @@ class Wretch(Player):
         if self._ascendancy == 'Necrose' and self.rotTurns > 0:
             self.rotTurns -= 1
             if self.rotTurns == 0:
-                self._stats['Temporary']['speed'] -= 0.2
-                self._stats['Temporary']['crit_multi'] += 0.5
+                self._tempAdd('speed', -0.2)
+                self._tempAdd('crit_multi', 0.5)
 
         if self._ascendancy == 'Necromancer' and self.skeletonTurns > 0:
             self.skeletonTurns -= 1
             if self.skeletonTurns == 0:
-                console.print(f"[dim]{self.currentSkeleton._name} crumbles to dust.[/dim]")
+                bus.emit(Narration(f"[dim]{self.currentSkeleton._name} crumbles to dust.[/dim]"))
                 self.currentSkeleton = None
 
     def onCombatEnd(self):
         if self._ascendancy == 'Bloodletter':
-            heal = int(self.divineOtherworldDamageTaken * 0.33)
+            heal = self.divineOtherworldDamageTaken * 0.33 # Entity.heal rounds it
             self.heal(heal, reason="Bloodletter (Stored Divine/Otherworld Damage)")
         elif self._ascendancy == 'Plaguebearer':
             heal = int(self._maxHealth * 0.02 * self.bloodScent)
             self.heal(heal, reason=f"Plaguebearer ({self.bloodScent} Blood Scent stacks)")
 
-        self.under40LastTurn = False
-        self.under20LastTurn = False
-        self.above60LastTurn = True
-        self.lifestealFromMissingHp = 0
-        self.divineOtherworldDamageTaken = 0
-        self.healthLost = 0
-        self.bloodScent = 0
-        self.necrosisApplied = 0
-        self.bloodSpikeApplied = 0
-        self.bloodScent = 0
-        self.rotTurns = 0
-        self.abilityUsedEnergyShield = False
-
-        if self._ascendancy == 'Necromancer':
-            self.skeletonUsedThisBattle = False
-            self.skeletonTurns = 0
-            self.currentSkeleton = None
-
         super().onCombatEnd()
 
     def onTurnStart(self, combatManager=None):
-        self._stats['Temporary']['lifesteal'] -= self.lifestealFromMissingHp
+        self._tempAdd('lifesteal', -self.lifestealFromMissingHp)
         self.lifestealFromMissingHp = int(1 * (1 - self._health / self._maxHealth) * 20) # *20 == * 100 / 20
-        self._stats['Temporary']['lifesteal'] += self.lifestealFromMissingHp
+        self._tempAdd('lifesteal', self.lifestealFromMissingHp)
 
         if not self.under40LastTurn and self._health <= (self._maxHealth * 0.4):
-            self._stats['Temporary']['speed'] += 0.3
+            self._tempAdd('speed', 0.3)
             self.under40LastTurn = True
             if self._ascendancy == 'Necrose':
-                self._stats['Temporary']['lifesteal'] += 5
+                self._tempAdd('lifesteal', 5)
                 for res in ALL_RES:
-                    self._stats['Temporary'][res] -= 5
+                    self._tempAdd(res, -5)
         elif self.under40LastTurn and self._health > (self._maxHealth * 0.4):
-            self._stats['Temporary']['speed'] -= 0.3
+            self._tempAdd('speed', -0.3)
             self.under40LastTurn = False
             if self._ascendancy == 'Necrose':
-                self._stats['Temporary']['lifesteal'] -= 5
+                self._tempAdd('lifesteal', -5)
                 for res in ALL_RES:
-                    self._stats['Temporary'][res] += 5
+                    self._tempAdd(res, 5)
 
         if self._ascendancy == 'Bloodletter':
             if not self.under20LastTurn and self._health <= (self._maxHealth * 0.2):
                 self.under20LastTurn = True
-                self._stats['Temporary']['lifesteal'] += 10
+                self._tempAdd('lifesteal', 10)
             elif self.under20LastTurn and self._health > (self._maxHealth * 0.2):
-                self._stats['Temporary']['lifesteal'] -= 10
+                self._tempAdd('lifesteal', -10)
                 self.under20LastTurn = False
 
             if not self.above60LastTurn and self._health <= (self._maxHealth * 0.6):
                 for res in DIVINE_RES:
-                    self._stats['Temporary'][res] -= 20
+                    self._tempAdd(res, -20)
                 for res in OTHERWORLD_RES:
-                    self._stats['Temporary'][res] += 10
+                    self._tempAdd(res, 10)
                 self.above60LastTurn = True
             elif self.above60LastTurn and self._health > (self._maxHealth * 0.6):
                 for res in DIVINE_RES:
-                    self._stats['Temporary'][res] += 20
+                    self._tempAdd(res, 20)
                 for res in OTHERWORLD_RES:
-                    self._stats['Temporary'][res] -= 10
+                    self._tempAdd(res, -10)
                 self.above60LastTurn = False
 
         elif self._ascendancy == 'Necrose':
             if not self.above60LastTurn and self._health <= (self._maxHealth * 0.6):
-                self._stats['Temporary']['crit_chance'] += 0.1
-                self._stats['Temporary']['crit_multi'] += 0.5
+                self._tempAdd('crit_chance', 0.1)
+                self._tempAdd('crit_multi', 0.5)
                 self.above60LastTurn = True
             elif self.above60LastTurn and self._health > (self._maxHealth * 0.6):
-                self._stats['Temporary']['crit_chance'] -= 0.1
-                self._stats['Temporary']['crit_multi'] -= 0.5
+                self._tempAdd('crit_chance', -0.1)
+                self._tempAdd('crit_multi', -0.5)
                 self.above60LastTurn = False
 
         super().onTurnStart(combatManager)
@@ -547,8 +565,8 @@ class Wretch(Player):
         crit, damage = super().rollCritical(target, damageDealt)
         if crit and self._ascendancy == 'Exsanguinator':
             if target and target.entity.bloodSpike > 0:
-                console.print(f"[asc_exsanguinator]Exsanguinator: Consuming {target.entity.bloodSpike} Blood Spike for +{int(0.05 * target.entity.bloodSpike * 100)}% Critical Damage![/asc_exsanguinator]")
-                damage = int(damage * (1 + (0.05 * target.entity.bloodSpike)))
+                bus.emit(Narration(f"[asc_exsanguinator]Exsanguinator: Consuming {target.entity.bloodSpike} Blood Spike for +{int(0.05 * target.entity.bloodSpike * 100)}% Critical Damage![/asc_exsanguinator]"))
+                damage = damage * (1 + (0.05 * target.entity.bloodSpike)) # 'damage' here is the crit multiplier, so truncating it to an int threw most of the bonus away
 
         return crit, damage
 
@@ -596,18 +614,12 @@ class Wretch(Player):
         },
     }
 
-    def _removeOldAscendancy(self) -> bool:
-        delta = self.ASCENDANCY_DELTAS.get(self._ascendancy)
-        if delta:
-            self._applyStatDelta(delta, sign=-1)
-        return True
-
     def updateAscendancy(self, ascendancy):
         if not super().updateAscendancy(ascendancy):
             return
         self._ascendancy = ascendancy
         self.ascendancyDescription = WRETCH_DESCRIPTIONS[ascendancy]
-        self._applyStatDelta(self.ASCENDANCY_DELTAS[ascendancy], sign=1)
+        self._applyAscendancy(ascendancy)
         self._recalculateStats()
         self.gainClassAbilities(True)
         return True

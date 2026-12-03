@@ -7,11 +7,9 @@ from shutil import move
 from typing import List, Optional, Tuple
 from .files import PATH, _encodeKorus, _decodeKorus, _savesRoot, _saveFilePath, _createBackup
 from .items.equipment import Equipment
+from .paths import rootDir
 
-if exists('Korus'):
-    ACCOUNTS_PATH = "Korus/data/accounts/"
-else:
-    ACCOUNTS_PATH = "data/accounts/"
+ACCOUNTS_PATH = rootDir("data", "accounts")
 
 STRANDED_ACCOUNT_ID = "_stranded"
 """pseudo-account ID for saves whose real account was deleted whilst they existing"""

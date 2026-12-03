@@ -2,16 +2,21 @@ import random
 from copy import deepcopy
 from typing import Dict, Optional
 from ..entities import Entity, SIGIL_SLOTS, ALL_RES
+from ..stats import registryKey
 from ..items.items import ItemRarity, LootTable, RESOURCES, rollRarity
 from ..items.equipment import Equipment
+from ..items.equipmentFactory import EquipmentFactory
 from ..dungeons.dungeonMap import generateDungeonMap
 from ..runeDrops import rollRuneDrops
 from ..abilities import ENEMY_ABILITIES, ENEMY_AFFIX_ABILITIES, EnemyAbility, BasicAttack
 from ..styles import console
+from ..mathUtils import roundHalfUp
 from ..difficulty import getActiveDifficulty
 from .enemyAi import EnemyAI
 from .enemyAffixes import EnemyAffix, rollAffix
 from enum import Enum
+from ..events.bus import bus
+from ..events.events import Narration
 
 class EnemyRarity(Enum):
     COMMON = "common"
@@ -265,35 +270,35 @@ class Enemy(Entity):
     def applyNecrosis(self):
         if self.necrosis < 10:
             self.necrosis += 1
-            self._stats['Temporary']['speed'] -= 0.02
-            console.print(f"[asc_necrose]{self._name} has gained 1 Necrosis![/asc_necrose]")
+            self._tempAdd('speed', -0.02)
+            bus.emit(Narration(f"[asc_necrose]{self._name} has gained 1 Necrosis![/asc_necrose]"))
 
     def removeNecrosis(self, stacks: int = None) -> int:
         """Removes up to `stacks` Necrosis (all of it if omitted), reverting its speed debuff. Returns stacks removed."""
         stacks = self.necrosis if stacks is None else min(stacks, self.necrosis)
         if stacks > 0:
             self.necrosis -= stacks
-            self._stats['Temporary']['speed'] += 0.02 * stacks
+            self._tempAdd('speed', 0.02 * stacks)
         return stacks
 
     def applyCrush(self):
         if self.crush < 3:
             self.crush += 1
-            self._stats['Temporary']['increased_armour'] -= 15
-            console.print(f"[asc_colossus]{self._name} has gained 1 Crush![/asc_colossus]")
+            self._tempAdd('increased_armour', -15)
+            bus.emit(Narration(f"[asc_colossus]{self._name} has gained 1 Crush![/asc_colossus]"))
 
     def removeCrush(self, stacks: int = None) -> int:
         """Removes up to `stacks` Crush (all of it if omitted), reverting its armour debuff. Returns stacks removed."""
         stacks = self.crush if stacks is None else min(stacks, self.crush)
         if stacks > 0:
             self.crush -= stacks
-            self._stats['Temporary']['increased_armour'] += 15 * stacks
+            self._tempAdd('increased_armour', 15 * stacks)
         return stacks
 
     def applyShame(self):
         if self.shameTurns == 0:
-            self._stats['Temporary']['speed'] -= 0.1
-        console.print(f"[asc_sovereign]{self._name} has been afflicted with 2 turns of Shame![/asc_sovereign]")
+            self._tempAdd('speed', -0.1)
+        bus.emit(Narration(f"[asc_sovereign]{self._name} has been afflicted with 2 turns of Shame![/asc_sovereign]"))
         self.shameTurns = 2
 
     def unmark(self):
@@ -302,63 +307,79 @@ class Enemy(Entity):
     def applyCarved(self):
         if self.carved < 3:
             self.carved += 1
-            self._stats['Temporary']['crit_chance'] -= 0.05
-            self._stats['Temporary']['increased_defenses'] -= 5
-            console.print(f"[asc_butcher]{self._name} has gained 1 Carved![/asc_butcher]")
+            self._tempAdd('crit_chance', -0.05)
+            self._tempAdd('increased_defenses', -5)
+            bus.emit(Narration(f"[asc_butcher]{self._name} has gained 1 Carved![/asc_butcher]"))
 
     def applyPhased(self):
         if self.phasedTurns == 0:
-            self._stats['Temporary']['speed'] -= 0.2
+            self._tempAdd('speed', -0.2)
         self.phasedTurns = 3
 
     def applyTaunt(self, turns: int = 1):
         self.taunting = True
         self.tauntTurns = max(self.tauntTurns, turns)
-        console.print(f"[warning]{self._name} demands your attention - single-target abilities will be forced onto it![/warning]")
+        bus.emit(Narration(f"[warning]{self._name} demands your attention - single-target abilities will be forced onto it![/warning]"))
 
     def _recalculateStats(self, doPrint = True, inCombat = False):
         super()._recalculateStats(doPrint, inCombat)
         if self.ruin > 0:
-            self._stats['Temporary']['crit_chance'] -= self.ruin * 0.01
+            self._tempAdd('crit_chance', -(self.ruin * 0.01))
             for res in ALL_RES:
-                self._stats['Temporary'][res] -= self.ruin
+                self._tempAdd(res, -self.ruin)
 
-    def onAttack(self, damageDealt, damageType, target, combatManager, ability, crit):
-        damageDealt, damageType = super().onAttack(damageDealt, damageType, target, combatManager, ability, crit)
+    def onAttack(self, hit, target, combatManager, ability, crit):
+        damageDealt = hit.damage
+        damageType = hit.primary
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        super().onAttack(hit, target, combatManager, ability, crit)
+        damageDealt = hit.damage
+        damageType = hit.primary
 
-        damageDealt = int(damageDealt * (1 - (self.tortureStacks * 0.02)))
+        damageDealt = damageDealt * (1 - (self.tortureStacks * 0.02))
 
         if self.shameTurns > 0:
-            damageDealt = int(damageDealt * 0.9)
+            damageDealt = damageDealt * 0.9
 
         if self.marked:
-            damageDealt = int(damageDealt * 1.1)
+            damageDealt = damageDealt * 1.1
 
         if self.phasedTurns > 0:
-            damageDealt = int(damageDealt * 0.9)
+            damageDealt = damageDealt * 0.9
 
-        return damageDealt, damageType
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        return
 
-    def onHit(self, damageTaken, damageType, crit, attacker , combatManager):
-        damageTaken, damageType = super().onHit(damageTaken, damageType, crit, attacker, combatManager)
+    def onHit(self, hit, crit, attacker, combatManager):
+        damageTaken = hit.damage
+        damageType = hit.primary
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        super().onHit(hit, crit, attacker, combatManager)
+        damageTaken = hit.damage
+        damageType = hit.primary
 
-        damageTaken = int(damageTaken * (1 + (self.tortureStacks * 0.02)))
+        damageTaken = damageTaken * (1 + (self.tortureStacks * 0.02))
 
         if damageType == 'chaos':
-            damageTaken = int(damageTaken * (1 + (self.corruption * 0.02)))
+            damageTaken = damageTaken * (1 + (self.corruption * 0.02))
 
         if self.ruin > 0:
             if self.tainted:
-                damageTaken = int(damageTaken * 1.1)
+                damageTaken = damageTaken * 1.1
             elif self.desecrated:
-                damageTaken = int(damageTaken * 1.2)
+                damageTaken = damageTaken * 1.2
 
-        damageTaken = int(damageTaken * 1 + (self.necrosis * 0.03))
+        damageTaken = damageTaken * (1 + (self.necrosis * 0.03)) # was int(damageTaken * 1 + (necrosis * 0.03)): the missing brackets added a fraction of a point, which int() then threw away, so Necrosis did nothing
 
         if self.marked:
-            damageTaken = int(damageTaken * 1.25)
+            damageTaken = damageTaken * 1.25
 
-        return damageTaken, damageType
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        return
 
     def onCrit(self, targets, combatManager, critDamage):
         if self.tortureStacks > 0:
@@ -368,11 +389,11 @@ class Enemy(Entity):
             if not t.radiance:
                 devasStr = ""
                 if t.devastation:
-                    hpLoss = int(self._maxHealth * 0.01 * self.tortureStacks)
+                    hpLoss = self._maxHealth * 0.01 * self.tortureStacks
                     self.damage(hpLoss, 'true')
-                    devasStr = f" Your Devastation caused them to lose {hpLoss} Health!"
+                    devasStr = f" Your Devastation caused them to lose {roundHalfUp(hpLoss)} Health!"
                 self.tortureStacks = 0
-                console.print(f"[asc_mindbreaker]{self._name} has removed all their Torture stacks!{devasStr}[/asc_mindbreaker]")
+                bus.emit(Narration(f"[asc_mindbreaker]{self._name} has removed all their Torture stacks!{devasStr}[/asc_mindbreaker]"))
 
         return critDamage
 
@@ -385,27 +406,27 @@ class Enemy(Entity):
         if self.phasedTurns > 0:
             self.phasedTurns -= 1
             if self.phasedTurns == 0:
-                self._stats['Temporary']['speed'] += 0.2
+                self._tempAdd('speed', 0.2)
         
         if self.cursedTurns > 0:
             if not self.cursedLastTurn:
                 for res in ALL_RES:
-                    self._stats['Temporary'][res] -= 15
+                    self._tempAdd(res, -15)
                 self.cursedLastTurn = True
             self.cursedTurns -= 1
             if self.cursedTurns == 0:
                 for res in ALL_RES:
-                    self._stats['Temporary'][res] += 15
+                    self._tempAdd(res, 15)
         else:
             self.cursedLastTurn = False
         
         if self.earthboundTurns > 0:
             if not self.earthboundLastTurn:
-                self._stats['Temporary']['speed'] -= 0.2
+                self._tempAdd('speed', -0.2)
                 self.earthboundLastTurn = True
             self.earthboundTurns -= 1
             if self.earthboundTurns == 0:
-                self._stats['Temporary']['speed'] += 0.2
+                self._tempAdd('speed', 0.2)
 
         if self.corruption > 0:
             allEnemies = [u.entity for u in combatManager.getUnitsInTeam('enemy') if u.entity.corruption < 10]
@@ -416,7 +437,7 @@ class Enemy(Entity):
         if self.shameTurns > 0:
             self.shameTurns -= 1
             if self.shameTurns == 0:
-                self._stats['Temporary']['speed'] += 0.1
+                self._tempAdd('speed', 0.1)
 
         super().onTurnStart(combatManager)
 
@@ -459,8 +480,8 @@ class Enemy(Entity):
             elif stat in ('crit_chance', 'crit_multi'):
                 value /= 100
 
-            if stat in self._stats['Permanent']:
-                self._stats['Permanent'][stat] += value
+            if self._isTempStat(stat):
+                self.modifiers.add(f'affix:{affix.name}', registryKey(stat), value)
 
         for lootType, value in affix.lootBonus.items():
             if lootType == 'rarity':
@@ -509,9 +530,9 @@ class Enemy(Entity):
                 if random.random() < equipChance:
                     rarity = rollRarity(self._level, self.rarityModifer) # rarity bonus based on level
                     if rarity == ItemRarity.BLANK:
-                        equipment = Equipment._generateBlankEquipmentPiece(self._level, slot, playerClass, playerName)
+                        equipment = EquipmentFactory.createBlank(self._level, slot, playerClass, playerName)
                     else:
-                        equipment = Equipment._generateEquipmentPiece(self._level, slot, rarity, playerClass, playerName)
+                        equipment = EquipmentFactory.create(self._level, slot, rarity, playerClass, playerName)
                     self.equip(equipment, False)
 
                     finalDropChance = min(0.95, dropChance.get(rarity, 0.3))
@@ -529,7 +550,7 @@ class Enemy(Entity):
                 rarity = None
                 while rarity in [None, ItemRarity.LEGENDARY, ItemRarity.MYTHIC, ItemRarity.BLANK]:
                     rarity = rollRarity(self._level, self.rarityModifer)
-                equipment = Equipment._generateEquipmentPiece(self._level, slot, rarity, playerClass, playerName)
+                equipment = EquipmentFactory.create(self._level, slot, rarity, playerClass, playerName)
                 self.equip(equipment, False)
 
                 finalDropChance = min(0.9, dropChance.get(rarity, 0.3) + 0.25)
@@ -547,7 +568,7 @@ class Enemy(Entity):
                 rarity = None
                 while rarity in [None, ItemRarity.EPIC, ItemRarity.LEGENDARY, ItemRarity.MYTHIC, ItemRarity.BLANK] or (rarity == ItemRarity.RARE and random.random() < 0.5):
                     rarity = rollRarity(self._level, self.rarityModifer)
-                equipment = Equipment._generateEquipmentPiece(self._level, slot, rarity, playerClass, playerName)
+                equipment = EquipmentFactory.create(self._level, slot, rarity, playerClass, playerName)
                 self.equip(equipment, False)
 
                 finalDropChance = min(0.8, dropChance.get(rarity, 0.3) + 0.3)
@@ -587,7 +608,7 @@ class Enemy(Entity):
         return round(self._goldReward * (1 + self.goldModifier + getActiveDifficulty().getRewardMultiplier()))
 
     def death(self):
-        console.print(f"\n[success]{self._name} has been defeated![/success]")
+        bus.emit(Narration(f"\n[success]{self._name} has been defeated![/success]"))
         return True
 
 GROUP_SIZE_DECAY = 0.65 # how fast the per-enemy reduction shrinks as the group grows - tune by feel

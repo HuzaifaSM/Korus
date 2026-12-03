@@ -2,6 +2,9 @@ from .base import Player, OTHERWORLD_RES
 from scripts.styles import console, pause
 import random
 from typing import Dict, Any
+from scripts.events.bus import bus
+from scripts.events.events import Narration
+from scripts.input.inputProvider import ask
 
 PALADIN_DESCRIPTIONS = {
     "Paladin": "[class_paladin]A holy warrior blessed with divine favour, cleaving their foes in the name of divinity.[/class_paladin]\n"
@@ -51,37 +54,42 @@ PALADIN_DESCRIPTIONS = {
 }
 
 class Paladin(Player): #higher health, lower damage, holy damage
+    INIT_VALUES = {
+        'maxFavour': 100,
+        'favourMinGain': 5,
+        'favourMaxGain': 10,
+        'favourSpendingEnabled': False,
+        'favourEffect': 1.0,
+        'favourSpentThisTurn': 0,
+        'favourOffenseBuffs': {},
+        'favourDefenseBuffs': {},
+    }
+    COMBAT_VALUES = {
+        'favour': 0,
+        'favourSpent': 0,
+        'zealotry': 0,
+        'zealotActiveLastTurn': False,
+        'bulwark': 0,
+        'guardianActiveLastTurn': False,
+        'justiceTurns': 0,
+        'valour': 0,
+        'crusaderActiveLastTurn': False,
+        'blessingTurns': 0,
+    }
+
     def __init__(self, name, health = 55, damage = 4, damageType = "holy", speed = 1.05):
         super().__init__(name, health, damage, 0.05, 1.75, damageType, speed, className="Paladin", classDescription=PALADIN_DESCRIPTIONS['Paladin'])
-        self.favour = 0
-        self.maxFavour = 100
-        self.favourMinGain = 5
-        self.favourMaxGain = 10
-        self.favourSpendingEnabled = False
-        self.favourEffect = 1.0
-        self.favourSpent = 0
-        self.favourSpentThisTurn = 0
-        self.favourOffenseBuffs = {}
-        self.favourDefenseBuffs = {}
-        self.zealotry = 0
-        self.zealotActiveLastTurn = False
-        self.bulwark = 0
-        self.guardianActiveLastTurn = False
-        self.justiceTurns = 0
-        self.valour = 0
-        self.crusaderActiveLastTurn = False
-        self.blessingTurns = 0
 
     @property
     def zealotActive(self):
         if self._ascendancy == 'Zealot':
             if self.favourSpent >= 50:
                 if not self.zealotActiveLastTurn:
-                    self._stats['Temporary']['lifesteal'] += 10
+                    self._tempAdd('lifesteal', 10)
                 self.zealotActiveLastTurn = True
                 return True
             if self.zealotActiveLastTurn:
-                self._stats['Temporary']['lifesteal'] -= 10
+                self._tempAdd('lifesteal', -10)
             self.zealotActiveLastTurn = False
         return False
 
@@ -90,13 +98,13 @@ class Paladin(Player): #higher health, lower damage, holy damage
         if self._ascendancy == 'Guardian':
             if self.favourSpent >= 60:
                 if not self.guardianActiveLastTurn:
-                    self._stats['Temporary']['hp_regen'] += 10
-                    self._stats['Temporary']['ailment_avoidance'] += 50
+                    self._tempAdd('hp_regen', 10)
+                    self._tempAdd('ailment_avoidance', 50)
                 self.guardianActiveLastTurn = True
                 return True
             if self.guardianActiveLastTurn:
-                self._stats['Temporary']['hp_regen'] -= 10
-                self._stats['Temporary']['ailment_avoidance'] -= 50
+                self._tempAdd('hp_regen', -10)
+                self._tempAdd('ailment_avoidance', -50)
             self.guardianActiveLastTurn = False
         return False
 
@@ -105,40 +113,40 @@ class Paladin(Player): #higher health, lower damage, holy damage
         if self._ascendancy == 'Crusader':
             if self._health > self._maxHealth * 0.75:
                 if not self.crusaderActiveLastTurn:
-                    self._stats['Temporary']['crit_chance'] += 0.05
-                    self._stats['Temporary']['speed'] += 0.2
+                    self._tempAdd('crit_chance', 0.05)
+                    self._tempAdd('speed', 0.2)
                 self.crusaderActiveLastTurn = True
                 return True
             if self.crusaderActiveLastTurn:
-                self._stats['Temporary']['crit_chance'] -= 0.05
-                self._stats['Temporary']['speed'] -= 0.2
+                self._tempAdd('crit_chance', -0.05)
+                self._tempAdd('speed', -0.2)
             self.crusaderActiveLastTurn = False
         return False
 
     def crusaderGainValour(self):
         if self.valour < 10:
             self.valour += 1
-            self._stats['Temporary']['speed'] += 0.05
-            self._stats['Temporary']['lifesteal'] += 2
+            self._tempAdd('speed', 0.05)
+            self._tempAdd('lifesteal', 2)
             if self.valour == 10:
-                self._stats['Temporary']['crit_chance'] += 0.2
-                self._stats['Temporary']['crit_multi'] += 0.5
-                self._stats['Temporary']['lifesteal'] += 5
+                self._tempAdd('crit_chance', 0.2)
+                self._tempAdd('crit_multi', 0.5)
+                self._tempAdd('lifesteal', 5)
 
     def inquisitorGainBlessing(self):
         if self.blessingTurns == 0:
-            self._stats['Temporary']['hp_regen'] += 10
+            self._tempAdd('hp_regen', 10)
         self.blessingTurns = 2
 
     def gainBulwark(self):
         if self.bulwark < 5:
             self.bulwark += 1
-            self._stats['Temporary']['speed'] -= 0.05
+            self._tempAdd('speed', -0.05)
 
     def consumeBulwark(self) -> int:
         consumed = self.bulwark
         if consumed > 0:
-            self._stats['Temporary']['speed'] += 0.05 * consumed
+            self._tempAdd('speed', 0.05 * consumed)
             self.bulwark = 0
         return consumed
 
@@ -152,8 +160,8 @@ class Paladin(Player): #higher health, lower damage, holy damage
     def deserialise(self, data):
         super().deserialise(data)
         self.maxFavour = data.get('maxFavour', 100 + self._level)
-        self.favourMinGain = data.get('minFavourGain', 5)
-        self.favourMaxGain = data.get('maxFavourGain', 10)
+        self.favourMinGain = data.get('favourMinGain', data.get('minFavourGain', 5))
+        self.favourMaxGain = data.get('favourMaxGain', data.get('maxFavourGain', 10))
 
     def _levelUp(self):
         super()._levelUp()
@@ -175,7 +183,7 @@ class Paladin(Player): #higher health, lower damage, holy damage
             zGain = amount // 15
             if zGain > 0:
                 self.zealotry += zGain
-                console.print(f"[asc_zealot]Zealot: Gained {zGain} Zealotry![/asc_zealot]")
+                bus.emit(Narration(f"[asc_zealot]Zealot: Gained {zGain} Zealotry![/asc_zealot]"))
 
         self.favour -= amount
         self.favourSpent += amount
@@ -210,7 +218,7 @@ class Paladin(Player): #higher health, lower damage, holy damage
             strVal = val
         buff = buffType.replace('_', ' ').title()
         ex = "" if buffType == 'damage' else "%"
-        console.print(f"  [gold1]Spent {amount} Favour on offensive buff: +{strVal}{ex} {buff}.[/gold1]")
+        bus.emit(Narration(f"  [gold1]Spent {amount} Favour on offensive buff: +{strVal}{ex} {buff}.[/gold1]"))
         pause()
         return {buffType: val}
 
@@ -264,7 +272,7 @@ class Paladin(Player): #higher health, lower damage, holy damage
             val = round(val * amount * favourEffect, 2)
             strVal = round(val * 100, 2)
         buff = buffType.replace('_', ' ').title()
-        console.print(f"  [gold1]Spent {amount} Favour on defensive buff: +{strVal}{ex} {buff}.[/gold1]")
+        bus.emit(Narration(f"  [gold1]Spent {amount} Favour on defensive buff: +{strVal}{ex} {buff}.[/gold1]"))
         return {buffType: val}
 
     def onAbilityCast(self, ability, combatManager):
@@ -277,7 +285,7 @@ class Paladin(Player): #higher health, lower damage, holy damage
             stacks = fx.get('stacks', 0)
             if stacks > 0:
                 self.zealotry += stacks
-                console.print(f"[asc_zealot]Zealot: {ability.name} grants {stacks} Zealotry.[/asc_zealot]")
+                bus.emit(Narration(f"[asc_zealot]Zealot: {ability.name} grants {stacks} Zealotry.[/asc_zealot]"))
 
         if self._ascendancy == 'Guardian' and 'gain_bulwark_on_cast' in ability.tags:
             fx = ability.effects.get('self', {}).get('gain_bulwark', {})
@@ -285,14 +293,14 @@ class Paladin(Player): #higher health, lower damage, holy damage
             for _ in range(stacks):
                 self.gainBulwark()
             if stacks > 0:
-                console.print(f"[holy]Guardian: {ability.name} grants {stacks} Bulwark.[/holy]")
+                bus.emit(Narration(f"[holy]Guardian: {ability.name} grants {stacks} Bulwark.[/holy]"))
 
         if self._ascendancy == 'Justicar' and 'gains_favour_on_cast' in ability.tags:
             fx = ability.effects.get('self', {}).get('gain_favour', {})
             amount = fx.get('amount', 0)
             if amount > 0:
                 self.favour = min(self.maxFavour, self.favour + amount)
-                console.print(f"[holy]Justicar: {ability.name} grants {amount} Favour.[/holy]")
+                bus.emit(Narration(f"[holy]Justicar: {ability.name} grants {amount} Favour.[/holy]"))
 
         if self._ascendancy == 'Crusader' and 'gain_valour_on_cast' in ability.tags:
             fx = ability.effects.get('self', {}).get('gain_valour', {})
@@ -300,18 +308,18 @@ class Paladin(Player): #higher health, lower damage, holy damage
             for _ in range(stacks):
                 self.crusaderGainValour()
             if stacks > 0:
-                console.print(f"[holy]Crusader: {ability.name} grants {stacks} Valour.[/holy]")
+                bus.emit(Narration(f"[holy]Crusader: {ability.name} grants {stacks} Valour.[/holy]"))
 
         if self._ascendancy == 'Inquisitor' and 'grants_blessing_on_cast' in ability.tags:
             self.inquisitorGainBlessing()
-            console.print(f"[holy]Inquisitor: {ability.name} grants Blessing.[/holy]")
+            bus.emit(Narration(f"[holy]Inquisitor: {ability.name} grants Blessing.[/holy]"))
 
     def onKill(self, entity, attackData, combatManager=None):
         super().onKill()
         if self._ascendancy == 'Justicar':
             if self.justiceTurns == 0:
-                self._stats['Temporary']['crit_chance'] += 0.1
-                self._stats['Temporary']['speed'] += 0.2
+                self._tempAdd('crit_chance', 0.1)
+                self._tempAdd('speed', 0.2)
             self.justiceTurns = 3
 
         elif self._ascendancy == 'Crusader':
@@ -324,17 +332,23 @@ class Paladin(Player): #higher health, lower damage, holy damage
             if healPct:
                 heal = int(self._maxHealth * healPct)
                 self.heal(heal, reason=ability.name)
-                console.print(f"[class_paladin]{ability.name} claims its due! Healed {heal} HP.[/class_paladin]")
+                bus.emit(Narration(f"[class_paladin]{ability.name} claims its due! Healed {heal} HP.[/class_paladin]"))
 
             favourGain = onKillFx.get('favour_gain', {}).get('amount', 0)
             if favourGain:
                 self.favour = min(self.maxFavour, self.favour + favourGain)
-                console.print(f"[class_paladin]{ability.name} grants {favourGain} Favour.[/class_paladin]")
+                bus.emit(Narration(f"[class_paladin]{ability.name} grants {favourGain} Favour.[/class_paladin]"))
 
         return {}
 
-    def onAttack(self, damageDealt, damageType, target, combatManager, ability, crit):
-        damageDealt, damageType = super().onAttack(damageDealt, damageType, target, combatManager, ability, crit)
+    def onAttack(self, hit, target, combatManager, ability, crit):
+        damageDealt = hit.damage
+        damageType = hit.primary
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        super().onAttack(hit, target, combatManager, ability, crit)
+        damageDealt = hit.damage
+        damageType = hit.primary
 
         if ability:
             if self._ascendancy == 'Zealot' and 'consumes_zealotry' in ability.tags and self.zealotry > 0:
@@ -343,8 +357,8 @@ class Paladin(Player): #higher health, lower damage, holy damage
                 stacksConsumed = self.zealotry
                 self.zealotry = 0
                 self._logDamage(f"{ability.name} consumes {stacksConsumed} Zealotry (Zealot)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = int(damageDealt * (1 + (dmgPerStack * stacksConsumed)))
-                console.print(f"[asc_zealot]Zealot: {ability.name} consumes {stacksConsumed} Zealotry for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_zealot]")
+                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                bus.emit(Narration(f"[asc_zealot]Zealot: {ability.name} consumes {stacksConsumed} Zealotry for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_zealot]"))
 
             if self._ascendancy == 'Guardian' and 'consumes_bulwark_for_shield' in ability.tags and self.bulwark > 0:
                 fx = ability.effects.get('self', {}).get('consume_bulwark', {})
@@ -352,7 +366,7 @@ class Paladin(Player): #higher health, lower damage, holy damage
                 stacksConsumed = self.consumeBulwark()
                 shieldGain = int(self._maxHealth * pctPerStack * stacksConsumed)
                 self._shield += shieldGain
-                console.print(f"[holy]Guardian: {ability.name} consumes {stacksConsumed} Bulwark for +{shieldGain} Shield.[/holy]")
+                bus.emit(Narration(f"[holy]Guardian: {ability.name} consumes {stacksConsumed} Bulwark for +{shieldGain} Shield.[/holy]"))
 
             if self._ascendancy == 'Justicar' and 'consumes_all_favour_execution' in ability.tags and self.favour > 0:
                 fx = ability.effects.get('self', {}).get('consume_all_favour', {})
@@ -360,8 +374,8 @@ class Paladin(Player): #higher health, lower damage, holy damage
                 amount = self.favour
                 self.favour = 0
                 self._logDamage(f"{ability.name} consumes {amount} Favour (Justicar)", percent=pctPerFavour * amount)
-                damageDealt = int(damageDealt * (1 + (pctPerFavour * amount)))
-                console.print(f"[holy]Justicar: {ability.name} consumes {amount} Favour for +{int(pctPerFavour * amount * 100)}% Damage.[/holy]")
+                damageDealt = damageDealt * (1 + (pctPerFavour * amount))
+                bus.emit(Narration(f"[holy]Justicar: {ability.name} consumes {amount} Favour for +{int(pctPerFavour * amount * 100)}% Damage.[/holy]"))
 
             if self._ascendancy == 'Crusader' and 'consumes_valour_for_damage' in ability.tags and self.valour > 0:
                 fx = ability.effects.get('self', {}).get('consume_valour', {})
@@ -369,8 +383,8 @@ class Paladin(Player): #higher health, lower damage, holy damage
                 stacksConsumed = self.valour
                 self.valour = 0
                 self._logDamage(f"{ability.name} consumes {stacksConsumed} Valour (Crusader)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = int(damageDealt * (1 + (dmgPerStack * stacksConsumed)))
-                console.print(f"[holy]Crusader: {ability.name} consumes {stacksConsumed} Valour for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/holy]")
+                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                bus.emit(Narration(f"[holy]Crusader: {ability.name} consumes {stacksConsumed} Valour for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/holy]"))
 
             if self._ascendancy == 'Inquisitor' and 'amplified_favour_execution' in ability.tags:
                 fx = ability.effects.get('self', {}).get('consume_favour_amplified', {})
@@ -380,8 +394,8 @@ class Paladin(Player): #higher health, lower damage, holy damage
                     amount = self.favour
                     self.favour = 0
                     self._logDamage(f"{ability.name} consumes {amount} Favour (Inquisitor)", percent=pctPerFavour * amount)
-                    damageDealt = int(damageDealt * (1 + (pctPerFavour * amount)))
-                    console.print(f"[holy]Inquisitor: {ability.name} consumes {amount} Favour for +{int(pctPerFavour * amount * 100)}% Damage.[/holy]")
+                    damageDealt = damageDealt * (1 + (pctPerFavour * amount))
+                    bus.emit(Narration(f"[holy]Inquisitor: {ability.name} consumes {amount} Favour for +{int(pctPerFavour * amount * 100)}% Damage.[/holy]"))
 
         buffs = self.favourOffenseBuffs
         if buffs:
@@ -391,7 +405,7 @@ class Paladin(Player): #higher health, lower damage, holy damage
                 damageDealt += val
             elif buff == 'increased_damage':
                 self._logDamage("Favour Buff (+Increased Damage)", percent=val / 100)
-                damageDealt = int(damageDealt * (1 + (val / 100)))
+                damageDealt = damageDealt * (1 + (val / 100))
 
         if self._ascendancy == 'Zealot':
             if self.zealotry > 0:
@@ -399,41 +413,41 @@ class Paladin(Player): #higher health, lower damage, holy damage
                 damageDealt += self.zealotry
                 if damageType == 'holy':
                     self._logDamage(f"Zealotry ({self.zealotry} stacks, Holy Damage)", percent=self.zealotry / 50)
-                    damageDealt = int(damageDealt * (1 + (self.zealotry / 50)))
+                    damageDealt = damageDealt * (1 + (self.zealotry / 50))
             if self.zealotActive:
                 self._logDamage("50+ Favour Active (Zealot)", percent=0.2)
-                damageDealt = int(damageDealt * 1.2)
+                damageDealt = damageDealt * 1.2
 
         elif self._ascendancy == 'Guardian':
             if self.guardianActive:
                 self._logDamage("60+ Favour Active (Guardian)", percent=0.1)
-                damageDealt = int(damageDealt * 1.1)
+                damageDealt = damageDealt * 1.1
             if self.bulwark > 0:
                 self._logDamage(f"Bulwark ({self.bulwark} stacks)", percent=self.bulwark * 0.15)
-                damageDealt = int(damageDealt * (1 + (self.bulwark * 0.15)))
+                damageDealt = damageDealt * (1 + (self.bulwark * 0.15))
 
         elif self._ascendancy == 'Justicar':
             if self.justiceTurns > 0 and damageType == 'holy':
                 self._logDamage("Justice Active (Justicar, Holy Damage)", percent=0.25)
-                damageDealt = int(damageDealt * 1.25)
+                damageDealt = damageDealt * 1.25
             if self.favourSpent >= 70 and self.favour >= 40:
                 self.favour -= 40
                 self._logDamage("Spent 40 Favour (Justicar)", percent=0.8)
-                damageDealt = int(damageDealt * 1.8)
-                console.print("  [holy]Justicar: Spent 40 Favour to gain +80% Increased Damage![/holy]")
+                damageDealt = damageDealt * 1.8
+                bus.emit(Narration("  [holy]Justicar: Spent 40 Favour to gain +80% Increased Damage![/holy]"))
 
         elif self._ascendancy == 'Crusader':
             bonus = 1 + ((self.favourSpentThisTurn // 5) * 0.02)
             self._logDamage(f"Favour Spent ({self.favourSpentThisTurn})", percent=bonus - 1)
-            damageDealt = int(damageDealt * bonus)
+            damageDealt = damageDealt * bonus
 
             if self.valour > 0 and damageType == 'holy':
                 self._logDamage(f"Valour ({self.valour} stacks, Holy Damage)", percent=self.valour * 0.1)
-                damageDealt = int(damageDealt * (1 + (self.valour * 0.1)))
+                damageDealt = damageDealt * (1 + (self.valour * 0.1))
 
             if damageType == 'holy' and self.crusaderActive:
                 self._logDamage("75%+ Max HP Active (Crusader, Holy Damage)", percent=0.15)
-                damageDealt = int(damageDealt * 1.15)
+                damageDealt = damageDealt * 1.15
 
             if damageDealt > self._maxHealth * 0.1:
                 self.crusaderGainValour()
@@ -442,18 +456,26 @@ class Paladin(Player): #higher health, lower damage, holy damage
             if self.favourSpent >= 80 and self.favour > 0:
                 self.favour //= 2
                 self._logDamage("80+ Favour Consumed (Inquisitor)", percent=0.75)
-                damageDealt = int(damageDealt * 1.75)
+                damageDealt = damageDealt * 1.75
             if damageType == 'holy':
                 if self.blessingTurns > 0:
                     self._logDamage("Blessing Active (Inquisitor, Holy Damage)", percent=0.1)
-                    damageDealt = int(damageDealt * 1.1)
-                heal = int(damageDealt * 0.05)
+                    damageDealt = damageDealt * 1.1
+                heal = damageDealt * 0.05 # Entity.heal rounds it
                 self.heal(heal, reason="5% Holy Damage Lifesteal (Inquisitor)")
 
-        return damageDealt, damageType
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        return
     
-    def onHit(self, damageTaken, damageType, isCrit, attacker = None, combatManager=None):
-        damageTaken, damageType = super().onHit(damageTaken, damageType, isCrit, attacker, combatManager)
+    def onHit(self, hit, isCrit, attacker = None, combatManager = None):
+        damageTaken = hit.damage
+        damageType = hit.primary
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        super().onHit(hit, isCrit, attacker, combatManager)
+        damageTaken = hit.damage
+        damageType = hit.primary
     
         buffs = self.favourDefenseBuffs
         if buffs:
@@ -466,31 +488,31 @@ class Paladin(Player): #higher health, lower damage, holy damage
                 damageTaken = max(0, damageTaken - val)
             elif buff == 'percent_damage_reduction':
                 attacker._logDamage(f"{self._name}'s Favour Buff (-% Damage Taken)", percent=-val)
-                damageTaken = int(damageTaken * (1 - val))
+                damageTaken = damageTaken * (1 - val)
 
         if self._ascendancy == 'Zealot' and self.zealotry > 0:
             bonus = 1 + (self.zealotry * 0.003)
             attacker._logDamage(f"{self._name}'s Zealotry ({self.zealotry} stacks)", percent=bonus - 1)
-            damageTaken = int(damageTaken * bonus)
+            damageTaken = damageTaken * bonus
 
         elif self._ascendancy == 'Guardian' and self.favour > 0:
             if self.guardianActive:
                 attacker._logDamage(f"{self._name}'s 60+ Favour Active (Guardian)", percent=-0.1)
-                damageTaken = int(damageTaken * 0.9)
+                damageTaken = damageTaken * 0.9
             spent = min(20, self.favour)
             dr = spent * 0.005
             attacker._logDamage(f"{self._name}'s Spent {spent} Favour (Guardian)", percent=-dr)
-            console.print(f"  [holy]Guardian: Spent {spent} Favour to gain an additional +{(dr*100)}% Damage Reduction.[/holy]")
-            damageTaken = int(damageTaken * (1 - dr))
+            bus.emit(Narration(f"  [holy]Guardian: Spent {spent} Favour to gain an additional +{(dr*100)}% Damage Reduction.[/holy]"))
+            damageTaken = damageTaken * (1 - dr)
             if spent >= 16:
                 self.gainBulwark()
 
         elif self._ascendancy == 'Justicar':
             if self.justiceTurns > 0:
                 attacker._logDamage(f"{self._name}'s Justice Active (Justicar)", percent=-0.05)
-                damageTaken = int(damageTaken * 0.95)
+                damageTaken = damageTaken * 0.95
 
-            fGain = damageTaken // 10 * (2 if damageType in OTHERWORLD_RES else 1)
+            fGain = int(damageTaken // 10) * (2 if damageType in OTHERWORLD_RES else 1) # favour stays a whole number
             self.favour = min(self.maxFavour, self.favour + fGain)
 
             sGainPercent = min(0.3, round(self.favour / self.maxFavour, 2))
@@ -499,7 +521,7 @@ class Paladin(Player): #higher health, lower damage, holy damage
 
         elif self._ascendancy == 'Crusader' and self.valour > 0:
             attacker._logDamage(f"{self._name}'s Valour ({self.valour} stacks, Crusader)", percent=self.valour * 0.01)
-            damageTaken = int(damageTaken * (1 + (self.valour * 0.01)))
+            damageTaken = damageTaken * (1 + (self.valour * 0.01))
 
         elif self._ascendancy == 'Inquisitor':
             if self.favourSpent >= 60 and self.favour > 0:
@@ -507,9 +529,11 @@ class Paladin(Player): #higher health, lower damage, holy damage
                 self.inquisitorGainBlessing()
             if self.blessingTurns > 0:
                 attacker._logDamage(f"{self._name}'s Blessing Active (Inquisitor)", percent=-0.05)
-                damageTaken = int(damageTaken * 0.95)
+                damageTaken = damageTaken * 0.95
 
-        return damageTaken, damageType
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        return
 
     def rollCritical(self, target, damageDealt = None):
         target = target.entity
@@ -545,31 +569,31 @@ class Paladin(Player): #higher health, lower damage, holy damage
             if self.blessingTurns > 0:
                 self.blessingTurns -= 1
                 if self.blessingTurns == 0:
-                    console.print("[warning]Inquisitor: Blessing has worn off![/warning]")
+                    bus.emit(Narration("[warning]Inquisitor: Blessing has worn off![/warning]"))
             if self.blessingTurns > 0:
                 fgain += 5
             fgain = int(fgain * 1.5)
 
         self.favour = min(self.favour + fgain, self.maxFavour)
-        console.print(f"[gold1]+{fgain} Favour. Current Favour: {self.favour} / {self.maxFavour}")
+        bus.emit(Narration(f"[gold1]+{fgain} Favour. Current Favour: {self.favour} / {self.maxFavour}"))
 
         if self._ascendancy == 'Guardian':
             sGain = self.favour // 20
             if sGain > 0:
                 self._shield += sGain
-                console.print(f"  [holy]Guardian: Gained {sGain} Shield from 5% of Favour![/holy]")
+                bus.emit(Narration(f"  [holy]Guardian: Gained {sGain} Shield from 5% of Favour![/holy]"))
 
         elif self._ascendancy == 'Justicar' and self.justiceTurns > 0:
             self.justiceTurns -= 1
             if self.justiceTurns == 0:
-                self._stats['Temporary']['crit_chance'] -= 0.1
-                self._stats['Temporary']['speed'] -= 0.2
+                self._tempAdd('crit_chance', -0.1)
+                self._tempAdd('speed', -0.2)
 
         spendMin = 20 if self._ascendancy == 'Inquisitor' else 5
         choice = ''
         if self.favour >= spendMin:
-            console.print(f"[class_paladin]Paladin: Spend Favour this turn? (y/n):[/class_paladin]")
-            choice = console.input("[cyan]> [/cyan]").strip().lower()
+            bus.emit(Narration(f"[class_paladin]Paladin: Spend Favour this turn? (y/n):[/class_paladin]"))
+            choice = ask("[cyan]> [/cyan]").strip().lower()
         if choice == 'y':
             # randomise which buff gets favour spent first, and reserve enough for other
             order = ['offensive', 'defensive']
@@ -588,26 +612,15 @@ class Paladin(Player): #higher health, lower damage, holy damage
         heal = int((self.favour // 5) * (1 + self._stats['Bonuses'].get('favour_heal_increased', 0) / 100))
         if heal > 0:
             self.heal(heal)
-            console.print(f"[class_paladin]Paladin: Healed {heal} HP from remaining Favour[/class_paladin]")
+            bus.emit(Narration(f"[class_paladin]Paladin: Healed {heal} HP from remaining Favour[/class_paladin]"))
 
         if self._ascendancy == 'Zealot':
             self.heal(self.zealotry)
-            console.print(f"  [asc_zealot]Zealot: Healed {self.zealotry} HP from Zealotry stacks.[/asc_zealot]")
+            bus.emit(Narration(f"  [asc_zealot]Zealot: Healed {self.zealotry} HP from Zealotry stacks.[/asc_zealot]"))
 
         elif self._ascendancy == 'Crusader' and self.valour >= 6:
             genGain = self.valour // 6
             self.favourMaxGain += genGain
-
-        self.favour = 0
-        self.favourSpent = 0
-        self.zealotry = 0
-        self.zealotActiveLastTurn = False
-        self.bulwark = 0
-        self.guardianActiveLastTurn = False
-        self.justiceTurns = 0
-        self.valour = 0
-        self.crusaderActiveLastTurn = False
-        self.blessingTurns = 0
 
         super().onCombatEnd()
 
@@ -657,18 +670,12 @@ class Paladin(Player): #higher health, lower damage, holy damage
         },
     }
 
-    def _removeOldAscendancy(self) -> bool:
-        delta = self.ASCENDANCY_DELTAS.get(self._ascendancy)
-        if delta:
-            self._applyStatDelta(delta, sign=-1)
-        return True
-
     def updateAscendancy(self, ascendancy):
         if not super().updateAscendancy(ascendancy):
             return
         self._ascendancy = ascendancy
         self.ascendancyDescription = PALADIN_DESCRIPTIONS[ascendancy]
-        self._applyStatDelta(self.ASCENDANCY_DELTAS[ascendancy], sign=1)
+        self._applyAscendancy(ascendancy)
         self._recalculateStats()
         self.gainClassAbilities(True)
         return True

@@ -5,6 +5,7 @@ from scripts.styles import (
     pause, printWarning, printError, printSuccess, checkGlobalCommand
 )
 from scripts.items.food import cookFood, MAX_SUPPLIES_FOR_BASE_HEAL
+from scripts.input.inputProvider import ask
 
 class Campfire(Station):
     # most basic station, main function is to heal after each combat
@@ -56,7 +57,7 @@ class Campfire(Station):
                 console.print(f"[dim]Food Inventory:[/dim] {len(self.player._foodInventory)}")
             console.print("[dim]9.[/dim] Upgrade Campfire")
 
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
 
             try:
@@ -111,7 +112,7 @@ class Campfire(Station):
             return
 
         console.print(f"[dim]2 Supplies = 1% Max HP recovered on eating, capped at {MAX_SUPPLIES_FOR_BASE_HEAL} Supplies (20% Max HP) - a Food affix can push the total past that cap.[/dim]")
-        amountStr = console.input(f"[bold]How many Supplies to spend? (max {min(self.supplies, MAX_SUPPLIES_FOR_BASE_HEAL)}):[/bold]\n[cyan]> [/cyan]").strip()
+        amountStr = ask(f"[bold]How many Supplies to spend? (max {min(self.supplies, MAX_SUPPLIES_FOR_BASE_HEAL)}):[/bold]\n[cyan]> [/cyan]").strip()
         try:
             amount = int(amountStr)
         except ValueError:

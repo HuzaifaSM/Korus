@@ -70,7 +70,7 @@ def _ignoreCritResistanceOnCrit(entity, line, targets, combatManager, critDamage
     targetEntity = _resolveTargetEntity(targets[0])
     critResist = targetEntity._stats['Bonuses'].get('crit_resistance', 0)
     recovered = critDamage * (critResist / 100) * ratio
-    return int(critDamage + recovered)
+    return critDamage + recovered
 
 # -- unyielding: caps any single hit at a fraction of max HP -- #
 
@@ -127,7 +127,7 @@ def _vitalNovaOnAfterMitigation(entity, line, attacker, finalDamage, damageType,
     line.meta['_triggered'] = True
     if hpAfter <= 0:
         return None  # this hit is lethal - nothing left to nova with
-    novaDamage = int(hpAfter * (line.values.get('x', 0) / 100))
+    novaDamage = hpAfter * (line.values.get('x', 0) / 100)
     combatMgr = combatManager
     enemies = [u for u in getattr(combatMgr, 'allAlive', []) if u is not entity and getattr(u, 'team', None) != getattr(entity, 'team', None)]
     for unit in enemies:
@@ -160,7 +160,7 @@ def _brokenRhythmOnAfterMitigation(entity, line, attacker, finalDamage, damageTy
         return None
     line.meta['_hitsTaken'] = line.meta.get('_hitsTaken', 0) + 1
     if line.meta['_hitsTaken'] % 3 == 0:
-        return int(finalDamage * (1 - line.values.get('x', 0) / 100))
+        return finalDamage * (1 - line.values.get('x', 0) / 100)
     return None
 
 # -- self_reliance (conditional_modifier, "no_status_buffs"): the flat damage/defense/resistance

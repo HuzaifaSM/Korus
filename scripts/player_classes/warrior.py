@@ -1,7 +1,9 @@
 from .base import Player
-from scripts.styles import console
-from scripts.abilities import Effects
+from ..abilities import Effects
+from ..mathUtils import roundHalfUp
 import random
+from ..events.bus import bus
+from ..events.events import Narration
 
 WARRIOR_DESCRIPTIONS = {
     "Warrior": "[class_warrior]A proud and tenacious combatant, emboldened by the thrill of battle.[/class_warrior]\n"
@@ -46,28 +48,30 @@ WARRIOR_DESCRIPTIONS = {
 }
 
 class Warrior(Player):
+    INIT_VALUES = {
+        '_baseMaxRage': 50,
+        'rageEffect': 1.0,
+        '_maxFury': 10,
+        '_maxFortify': 15,
+        'annihilationRage': 0,
+        'rageGeneration': 0,
+        '_warlordShieldWasUp': False,
+    }
+    COMBAT_VALUES = {
+        '_rage': 0,  # build rage during combat, 1 rage = +3 damage
+        '_fury': 0,
+        '_fortify': 0,
+        'bastion': False,
+        'annihilationBuffs': {'fire': 0, 'critMulti': 0, 'critChance': 0},
+        'annihilation': 0,
+        'annihilistDamage': 0,
+        'conquerorEnemies': 0,
+        'conquerorDamageGain': 0,
+        'conquerorRegenBuffs': {3: 0, 2: 0, 1: 0},  # keys = number of turns left
+    }
+
     def __init__(self, name, health = 50, damage = 4, damageType = "fire", speed = 0.85):
         super().__init__(name, health, damage, 0.05, 2.0, damageType, speed, className="Warrior", classDescription=WARRIOR_DESCRIPTIONS['Warrior'])
-        self._rage = 0 # build rage during combat, 1 rage = +3 damage
-        self._baseMaxRage = 50
-        self.rageEffect = 1.0
-
-        self._fury = 0
-        self._maxFury = 10
-        self._fortify = 0
-        self._maxFortify = 15
-        self.bastion = False
-        self.annihilationRage = 0
-        self.annihilation = 0
-        self.annihilationBuffs = {
-            'fire': 0, 'critMulti': 0, 'critChance': 0
-        }
-        self.annihilistDamage = 0
-        self.rageGeneration = 0
-        self.conquerorEnemies = 0
-        self.conquerorDamageGain = 0
-        self.conquerorRegenBuffs = {3: 0, 2: 0, 1: 0} # keys = number of turns left
-        self._warlordShieldWasUp = False
 
     def __str__(self):
         baseStr = super().__str__()
@@ -87,7 +91,7 @@ class Warrior(Player):
         temp = super().serialise()
         temp['maxRage'] = self._baseMaxRage
         temp['rageGeneration'] = self.rageGeneration
-        temp['rageEffeect'] = self.rageEffect
+        temp['rageEffect'] = self.rageEffect
         return temp
 
     def deserialise(self, data):
@@ -99,11 +103,11 @@ class Warrior(Player):
     def juggernautForfityBuffs(self):
         if self._ascendancy != 'Juggernaut':
             return
-        self._stats['Temporary']['crit_chance'] -= 0.02 * self._fortify
-        self._stats['Temporary']['crit_multi'] -= 0.05 * self._fortify
+        self._tempAdd('crit_chance', -(0.02 * self._fortify))
+        self._tempAdd('crit_multi', -(0.05 * self._fortify))
         self._fortify = min(15, self._rage // 10)
-        self._stats['Temporary']['crit_chance'] += 0.02 * self._fortify
-        self._stats['Temporary']['crit_multi'] += 0.05 * self._fortify        
+        self._tempAdd('crit_chance', 0.02 * self._fortify)
+        self._tempAdd('crit_multi', 0.05 * self._fortify)
 
     def _recalculateStats(self, doPrint = True, inCombat = False):
         super()._recalculateStats(doPrint, inCombat)
@@ -122,7 +126,7 @@ class Warrior(Player):
                 self._stats['armour'] = int(self.armour * 0.9)
 
             if doPrint:
-                console.print(f"[asc_tyrant]Tyrant:[/asc_tyrant] Converted {evConverted} Evasion and {esConverted} Energy Shield into Armour")
+                bus.emit(Narration(f"[asc_tyrant]Tyrant:[/asc_tyrant] Converted {evConverted} Evasion and {esConverted} Energy Shield into Armour"))
 
         elif self._ascendancy == 'Conqueror':
             evGainedAsArmour = int(0.1 * self.evasion)
@@ -131,7 +135,7 @@ class Warrior(Player):
             self._stats['evasion'] += armourGainedAsEv
 
             if doPrint:
-                console.print(f"[asc_conqueror]Conqueror:[/asc_conqueror] Gained 10% of Evasion (+ {evGainedAsArmour}) as Armour. Gained 10% of Armour (+ {armourGainedAsEv}) as Evasion.")
+                bus.emit(Narration(f"[asc_conqueror]Conqueror:[/asc_conqueror] Gained 10% of Evasion (+ {evGainedAsArmour}) as Armour. Gained 10% of Armour (+ {armourGainedAsEv}) as Evasion."))
 
     def rollCritical(self, target, damageDealt=None):
         critChance = self.critChance
@@ -152,7 +156,7 @@ class Warrior(Player):
         if self._ascendancy == 'Annihilist':
             damageGain = 0
             for t in targets:
-                damageGain += int(t._damage * 0.02 * self.annihilation)
+                damageGain += t._damage * 0.02 * self.annihilation
             self.annihilistDamage += damageGain
 
         return critDamage
@@ -160,11 +164,11 @@ class Warrior(Player):
     def onCriticallyHit(self, attacker, combatManager, critDamage, damageType):
         critDamage = super().onCriticallyHit(attacker, combatManager, critDamage, damageType)
         if self._ascendancy == 'Juggernaut':
-            console.print(f"[asc_juggernaut]Juggernaut: {self._name} takes 25% Less Damage from the Critical Hit![/asc_juggernaut]")
-            critDamage = int(critDamage * 0.75)
+            bus.emit(Narration(f"[asc_juggernaut]Juggernaut: {self._name} takes 25% Less Damage from the Critical Hit![/asc_juggernaut]"))
+            critDamage = critDamage * 0.75
             self.gainBastion()
         elif self._ascendancy == 'Annihilist':
-            damage = int(0.05 * attacker._maxHealth * self.annihilation)
+            damage = 0.05 * attacker._maxHealth * self.annihilation
             attacker.damage(damage, 'fire')
             if attacker._isDead:
                 self.onCrit([attacker], combatManager, critDamage)
@@ -174,9 +178,9 @@ class Warrior(Player):
 
     def gainBastion(self):
         if not self.bastion and self._ascendancy == 'Juggernaut':
-            self._stats['Temporary']['ailment_avoidance'] += 25
-            self._stats['Temporary']['crit_resistance'] += 30
-            self._stats['Temporary']['less_damage_taken'] += 10
+            self._tempAdd('ailment_avoidance', 25)
+            self._tempAdd('crit_resistance', 30)
+            self._tempAdd('less_damage_taken', 10)
             self.bastion = True
 
     def onBeforeDamage(self, ability, damage, damageType, targets, combatManager):
@@ -184,50 +188,68 @@ class Warrior(Player):
             if self._fury == self._maxFury:
                 damage *= 2
                 targets = combatManager.allAlive
-                self._stats['Temporary']['lifesteal'] -= 2 * self._fury
+                self._tempAdd('lifesteal', -(2 * self._fury))
                 self._fury = 0
-                console.print('[gold1]Warlord: Max Fury! 200% More Damage to all enemies! Fury reset to 0.[/gold1]')
+                bus.emit(Narration('[gold1]Warlord: Max Fury! 200% More Damage to all enemies! Fury reset to 0.[/gold1]'))
         elif self._ascendancy == 'Juggernaut' and self._fortify >= self._maxFortify and self._rage >= 100:
             targets = combatManager.allAlive
             self._queueEffect(Effects.createStun())
-            console.print('[gold1]Juggernaut: Max Fortify - Stunning all enemies! -100 Rage.[/gold1]')
+            bus.emit(Narration('[gold1]Juggernaut: Max Fortify - Stunning all enemies! -100 Rage.[/gold1]'))
             self._rage -= 100
 
         return damage, damageType, targets
 
-    def onPrepareHit(self, target, targetUnit, finalDamage, damageType, combatManager):
-        finalDamage = super().onPrepareHit(target, targetUnit, finalDamage, damageType, combatManager)
+    def onPrepareHit(self, hit, target, targetUnit, combatManager):
+        finalDamage = hit.damage
+        damageType = hit.primary
+        hit.damage = finalDamage
+        hit.retype(damageType)
+        super().onPrepareHit(hit, target, targetUnit, combatManager)
+        finalDamage = hit.damage
         if self._ascendancy == 'Tyrant':
-            armourBonus = int(0.02 * self.armour)
+            armourBonus = 0.02 * self.armour
             finalDamage += armourBonus
             self._logDamage("2% of Armour (Tyrant)", flat=armourBonus)
-        return finalDamage
+        hit.damage = finalDamage
+        return
 
-    def onBeforeHit(self, finalDamage, damageType, attacker, combatManager):
-        finalDamage = super().onBeforeHit(finalDamage, damageType, attacker, combatManager)
+    def onBeforeHit(self, hit, attacker, combatManager):
+        finalDamage = hit.damage
+        damageType = hit.primary
+        hit.damage = finalDamage
+        hit.retype(damageType)
+        super().onBeforeHit(hit, attacker, combatManager)
+        finalDamage = hit.damage
         if self._ascendancy == 'Warlord':
             self._warlordShieldWasUp = self._shield > 0
-            console.print(f"[asc_warlord]Warlord: {attacker._name} takes 50 Fire Damage from attacking you![/asc_warlord]")
+            bus.emit(Narration(f"[asc_warlord]Warlord: {attacker._name} takes 50 Fire Damage from attacking you![/asc_warlord]"))
             attacker.damage(50, 'fire')
-        return finalDamage
+        hit.damage = finalDamage
+        return
 
-    def onDamaged(self, attacker, damageReductionValue, armourDamagePrevented, combatManager):
+    def onDamaged(self, hit, attacker, damageReductionValue, combatManager):
         if self._ascendancy == 'Tyrant':
-            rageGain = int((armourDamagePrevented + damageReductionValue) * 0.25)
+            rageGain = int((hit.armourPrevented + damageReductionValue) * 0.25)
             self._rage = min(self.maxRage, self._rage + rageGain)
 
         if self._ascendancy == 'Warlord':
             if self._warlordShieldWasUp and self._shield <= 0: # shield was broken on hit
                 heal = int(0.03 * self._maxHealth)
                 self.heal(heal, False)
-                aoeDamage = int(0.05 * self._health)
+                aoeDamage = 0.05 * self._health
                 for e in combatManager.allAlive:
                     e.damage(aoeDamage, 'fire')
-                console.print(f"[asc_warlord]Warlord: Shield broken! Healed for 3% Max HP ({heal}) and dealt 5% of your Current Health ({aoeDamage}) as damage to all enemies")
+                bus.emit(Narration(f"[asc_warlord]Warlord: Shield broken! Healed for 3% Max HP ({heal}) and dealt 5% of your Current Health ({roundHalfUp(aoeDamage)}) as damage to all enemies"))
 
-    def onAttack(self, damageDealt, damageType, target, combatManager, ability, crit):
-        damageDealt, damageType = super().onAttack(damageDealt, damageType, target, combatManager, ability, crit)
-        rageGain = damageDealt // (6 * (1 + self._level // 10)) + self._stats['Bonuses'].get('rage_gain_on_attack', 0)
+    def onAttack(self, hit, target, combatManager, ability, crit):
+        damageDealt = hit.damage
+        damageType = hit.primary
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        super().onAttack(hit, target, combatManager, ability, crit)
+        damageDealt = hit.damage
+        damageType = hit.primary
+        rageGain = int(damageDealt // (6 * (1 + self._level // 10))) + self._stats['Bonuses'].get('rage_gain_on_attack', 0) # rage stays a whole number
 
         if self._ascendancy == 'Warlord':
             rageGain = int(rageGain * 1.2)
@@ -241,7 +263,7 @@ class Warrior(Player):
         self._rage = min(self.maxRage, self._rage + rageGain)
         self.annihilationRage += rageGain
         if rageGain > 0:
-            console.print(f"\n[class_warrior]Your Rage grows! +{rageGain} Rage. Current Rage: {self._rage} / {self.maxRage}[/class_warrior]")
+            bus.emit(Narration(f"\n[class_warrior]Your Rage grows! +{rageGain} Rage. Current Rage: {self._rage} / {self.maxRage}[/class_warrior]"))
 
         if self._ascendancy == 'Annihilist':
             while self.annihilationRage >= 50:
@@ -250,7 +272,7 @@ class Warrior(Player):
 
             if damageType == 'fire' and self.annihilationBuffs['fire']:
                 self._logDamage(f"Annihilation ({self.annihilation} stacks)", percent=self.annihilationBuffs['fire'])
-                damageDealt = round(damageDealt * (1 + self.annihilationBuffs['fire']))
+                damageDealt = damageDealt * (1 + self.annihilationBuffs['fire'])
 
             if self.annihilistDamage > 0:
                 self._logDamage("Bonus Damage from Crits (Annihilist)", flat=self.annihilistDamage)
@@ -258,8 +280,8 @@ class Warrior(Player):
 
         elif self._ascendancy == 'Warlord' and self._rage >= 50 and self._fury < self._maxFury:
             self._fury += 1
-            self._stats['Temporary']['lifesteal'] += 2
-            console.print(f"\n[bold damage]Your fury increases! Current Fury: {self._fury} / {self._maxFury}[/bold damage]")
+            self._tempAdd('lifesteal', 2)
+            bus.emit(Narration(f"\n[bold damage]Your fury increases! Current Fury: {self._fury} / {self._maxFury}[/bold damage]"))
 
         elif self._ascendancy == 'Conqueror':
             if self.conquerorDamageGain:
@@ -268,7 +290,7 @@ class Warrior(Player):
             self.conquerorDamageGain = 0
             if self.conquerorEnemies > 0:
                 self._logDamage(f"Conqueror ({self.conquerorEnemies} Enemies)", percent=0.1 * self.conquerorEnemies)
-                damageDealt = int(damageDealt * (1 + (0.1 * self.conquerorEnemies)))
+                damageDealt = damageDealt * (1 + (0.1 * self.conquerorEnemies))
 
         if self._rage > 0:
             self._logDamage("Rage", flat=self._rage * int(2 * self.rageEffect))
@@ -277,32 +299,40 @@ class Warrior(Player):
         if self._ascendancy == 'Warlord':
             if self._fury > 0:
                 self._logDamage("Fury", percent=0.05 * self._fury)
-            damageDealt = int(damageDealt * (1 + (0.05 * self._fury)))
+            damageDealt = damageDealt * (1 + (0.05 * self._fury))
             if self._shield >= 25:
                 self._logDamage("Shield", percent=0.01 * (self._shield // 25))
-            damageDealt = int(damageDealt * (1 + (0.01 * (self._shield // 25))))
+            damageDealt = damageDealt * (1 + (0.01 * (self._shield // 25)))
 
         elif self._ascendancy == 'Tyrant':
             if self._rage > 50:
                 self._logDamage("Rage above 50 (Tyrant)", percent=0.25)
-                damageDealt = int(damageDealt * 1.25)
+                damageDealt = damageDealt * 1.25
 
-        return damageDealt, damageType
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        return
 
-    def onHit(self, damageTaken, damageType, isCrit, attacker, combatManager):
-        damageTaken, damageType = super().onHit(damageTaken, damageType, isCrit, attacker, combatManager)
-        rageGain = max(0, damageTaken // (10 * (1 + self._level // 12))) + self._stats['Bonuses'].get('rage_gain_on_hit', 0)
+    def onHit(self, hit, isCrit, attacker, combatManager):
+        damageTaken = hit.damage
+        damageType = hit.primary
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        super().onHit(hit, isCrit, attacker, combatManager)
+        damageTaken = hit.damage
+        damageType = hit.primary
+        rageGain = max(0, int(damageTaken // (10 * (1 + self._level // 12)))) + self._stats['Bonuses'].get('rage_gain_on_hit', 0)
         if damageType == 'fire':
             rageGain = int(rageGain * 1.2)
 
         if self._ascendancy == 'Juggernaut':
             rageGain = int(rageGain * 1.25)
-            damageTaken = int(damageTaken * (1 - (0.01 * self._fortify)))
+            damageTaken = damageTaken * (1 - (0.01 * self._fortify))
 
         elif self._ascendancy == 'Tyrant':
             if damageTaken < self._baseDamage:
                 attacker._logDamage(f"{self._name}'s Tyrant (Damage below Base Damage)", percent=-0.2)
-                damageTaken = int(damageTaken * 0.8)
+                damageTaken = damageTaken * 0.8
             rageGain = 0 # no rage change from taking damage
 
         elif self._ascendancy == 'Conqueror':
@@ -310,16 +340,18 @@ class Warrior(Player):
 
         self._rage = min(self.maxRage, self._rage + rageGain)
         if rageGain > 0:
-            console.print(f"\n[class_warrior]Your Rage grows! +{rageGain} Rage. Current Rage: {self._rage} / {self.maxRage}[/class_warrior]")
+            bus.emit(Narration(f"\n[class_warrior]Your Rage grows! +{rageGain} Rage. Current Rage: {self._rage} / {self.maxRage}[/class_warrior]"))
 
-        return damageTaken, damageType
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        return
 
     def onCombatStart(self, combatManager, combatUnit):
         super().onCombatStart(combatManager, combatUnit)
         if self._ascendancy == 'Conqueror':
             self.conquerorEnemies = len(combatManager.allAlive) - 1
-            self._stats['Temporary']['speed'] += 0.05 * self.conquerorEnemies
-            self._stats['Temporary']['less_damage_taken'] += 5 * self.conquerorEnemies
+            self._tempAdd('speed', 0.05 * self.conquerorEnemies)
+            self._tempAdd('less_damage_taken', 5 * self.conquerorEnemies)
 
     def onKill(self, entity, data, combatManager):
         super().onKill()
@@ -327,7 +359,7 @@ class Warrior(Player):
             if self.annihilation > 0:
                 self.annihilation -= 1
                 heal = int(self._maxHealth * 0.05)
-                console.print("  [heal]- Annihilist: Consumed 1 Annihilation stack to Heal 5% Max HP![/heal]")
+                bus.emit(Narration("  [heal]- Annihilist: Consumed 1 Annihilation stack to Heal 5% Max HP![/heal]"))
                 self.heal(heal, reason="Annihilist (Consumed 1 Annihilation stack)")
         elif self._ascendancy == 'Conqueror' and entity:
             regen = int(entity._maxHealth * 0.01)
@@ -338,44 +370,32 @@ class Warrior(Player):
         healAmount = self._rage // 2
         if self._ascendancy != 'Annihilist':
             self.heal(healAmount, reason="Leftover Rage")
-        self._rage = 0
-        self._fury = 0
-        self._fortify = 0
-        self.bastion = False
-        self.annihilationBuffs = {
-            'fire': 0, 'critMulti': 0, 'critChance': 0
-        }
-        self.annihilation = 0
-        self.annihilistDamage = 0
-        self.conquerorEnemies = 0
-        self.conquerorDamageGain = 0
-        self.conquerorRegenBuffs = {3: 0, 2: 0, 1: 0}
         super().onCombatEnd()
 
     def onTurnStart(self, combatManager):
         if self.rageGeneration > 0:
             self._rage = min(self.maxRage, self._rage + self.rageGeneration)
-            console.print(f"[dark_red] +{self.rageGeneration} Rage gained from Rage Generation![/dark_red]")
+            bus.emit(Narration(f"[dark_red] +{self.rageGeneration} Rage gained from Rage Generation![/dark_red]"))
 
         if self._ascendancy == 'Juggernaut':
             self.juggernautForfityBuffs()
 
             if self.bastion:
-                self._stats['Temporary']['ailment_avoidance'] -= 25
-                self._stats['Temporary']['crit_resistance'] -= 30
-                self._stats['Temporary']['less_damage_taken'] -= 10
+                self._tempAdd('ailment_avoidance', -25)
+                self._tempAdd('crit_resistance', -30)
+                self._tempAdd('less_damage_taken', -10)
                 self.bastion = False
 
         elif self._ascendancy == 'Annihilist':
-            self._stats['Temporary']['crit_multi'] -= self.annihilationBuffs['critMulti']
-            self._stats['Temporary']['crit_chance'] -= self.annihilationBuffs['critChance']
+            self._tempAdd('crit_multi', -(self.annihilationBuffs['critMulti']))
+            self._tempAdd('crit_chance', -(self.annihilationBuffs['critChance']))
             self.annihilationBuffs = {
                 'fire': 0.1 * self.annihilation,
                 'critMulti': 0.1 * self.annihilation,
                 'critChance': 0.03 * self.annihilation
             }
-            self._stats['Temporary']['crit_multi'] += self.annihilationBuffs['critMulti']
-            self._stats['Temporary']['crit_chance'] += self.annihilationBuffs['critChance']
+            self._tempAdd('crit_multi', self.annihilationBuffs['critMulti'])
+            self._tempAdd('crit_chance', self.annihilationBuffs['critChance'])
 
         elif self._ascendancy == 'Conqueror':
             totalHeal = sum(self.conquerorRegenBuffs.values())
@@ -432,18 +452,12 @@ class Warrior(Player):
         },
     }
 
-    def _removeOldAscendancy(self):
-        delta = self.ASCENDANCY_DELTAS.get(self._ascendancy)
-        if delta:
-            self._applyStatDelta(delta, sign=-1)
-        return True
-
     def updateAscendancy(self, ascendancy):
         if not super().updateAscendancy(ascendancy):
             return
         self._ascendancy = ascendancy
         self.ascendancyDescription = WARRIOR_DESCRIPTIONS[ascendancy]
-        self._applyStatDelta(self.ASCENDANCY_DELTAS[ascendancy], sign=1)
+        self._applyAscendancy(ascendancy)
         self._recalculateStats()
         self.gainClassAbilities(True)
         return True

@@ -2,6 +2,9 @@ from typing import Dict, List, Optional, Any
 from json import load
 import random
 from .station import Station
+from scripts.paths import rootPath
+from scripts.events.bus import bus
+from scripts.events.worldEvents import PlayerEvent, StatsRecalculated
 from scripts.styles import (
     console, clearScreen, printHeader, printSeparator,
     pause, printWarning, printError, printSuccess, checkGlobalCommand, selectFromNumberedList
@@ -9,6 +12,7 @@ from scripts.styles import (
 from scripts.crafting.questRune import QUEST_RUNES
 from scripts.items.items import ItemRarity
 from scripts.items.equipment import Equipment
+from scripts.input.inputProvider import ask
 
 RECOMBINATION_LEVEL = 4
 RECOMBINATION_CREDITS_COST = 10
@@ -98,7 +102,7 @@ class Milestone:
         return self.trigger['target']
 
 def _loadMilestones() -> Dict[str, Milestone]:
-    with open("scripts/campAreas/data/milestones.json", 'r') as file:
+    with open(rootPath('scripts', 'campAreas', 'data', 'milestones.json'), 'r') as file:
         data = load(file)
     return {milestoneId: Milestone(milestoneId, milestoneData) for milestoneId, milestoneData in data.items()}
 
@@ -115,7 +119,7 @@ class BountyTemplate:
         self.rewards = data['rewards']
 
 def _loadBounties() -> Dict[str, BountyTemplate]:
-    with open("scripts/campAreas/data/bounties.json", 'r') as file:
+    with open(rootPath('scripts', 'campAreas', 'data', 'bounties.json'), 'r') as file:
         data = load(file)
     return {bountyId: BountyTemplate(bountyId, bountyData) for bountyId, bountyData in data.items()}
 
@@ -127,9 +131,27 @@ def _matchesFilter(filterDict: Optional[dict], data: dict) -> bool:
         return True
     return all(data.get(k) == v for k, v in filterDict.items())
 
+_listening = False
+
+def _routeToQuestBoard(event: PlayerEvent):
+    board = getattr(event.player, '_questBoard', None) # enemies and boardless players have none
+    if board is None:
+        return
+    if isinstance(event, StatsRecalculated):
+        board.refreshStateChecks()
+    elif event.questName:
+        board.notifyEvent(event.questName, **event.questData())
+
+def _listenForQuestEvents():
+    global _listening
+    if not _listening: # one shared subscription, each event finds its own player's board
+        bus.subscribe(PlayerEvent, _routeToQuestBoard)
+        _listening = True
+
 class QuestBoard(Station):
     def __init__(self, player):
         super().__init__(player, "Quest Board")
+        _listenForQuestEvents()
         self.milestoneProgress: Dict[str, int] = {}
         self.completedMilestones: List[str] = []
         self.credits: int = 0
@@ -345,7 +367,7 @@ class QuestBoard(Station):
             if self.activeBounties:
                 console.print("[dim]2.[/dim] Abandon a Bounty")
 
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
             try:
                 choice = int(choice)
@@ -376,7 +398,7 @@ class QuestBoard(Station):
             console.print(f"  [cyan]{i}.[/cyan] [bold]{t.name}[/bold]")
             console.print(f"      [dim]{t.descriptionTemplate.format(target=f'{targetLo}-{targetHi}', filterChoice='?')} - {creditsLo}-{creditsHi} Credits[/dim]")
 
-        choice = console.input("\n[cyan]Accept which bounty? (0 to cancel):\n> [/cyan]").strip()
+        choice = ask("\n[cyan]Accept which bounty? (0 to cancel):\n> [/cyan]").strip()
         try:
             index = int(choice) - 1
         except ValueError:
@@ -401,7 +423,7 @@ class QuestBoard(Station):
         for i, bounty in enumerate(self.activeBounties, 1):
             console.print(f"  [cyan]{i}.[/cyan] {bounty['name']} [dim]({min(bounty['progress'], bounty['target'])}/{bounty['target']})[/dim]")
 
-        choice = console.input("\n[cyan]Abandon which bounty? (0 to cancel):\n> [/cyan]").strip()
+        choice = ask("\n[cyan]Abandon which bounty? (0 to cancel):\n> [/cyan]").strip()
         try:
             index = int(choice) - 1
         except ValueError:
@@ -415,7 +437,7 @@ class QuestBoard(Station):
             pause()
             return
 
-        confirm = console.input(f"\n[bold]Abandon {self.activeBounties[index]['name']}? (y/n):\n> [/bold]").strip().lower()
+        confirm = ask(f"\n[bold]Abandon {self.activeBounties[index]['name']}? (y/n):\n> [/bold]").strip().lower()
         if confirm == 'y':
             self.activeBounties.pop(index)
             printSuccess("Bounty abandoned.")
@@ -439,7 +461,7 @@ class QuestBoard(Station):
                 console.print("[dim]6.[/dim] Recombine Items")
             console.print("[dim]9.[/dim] Upgrade Quest Board")
 
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
             try:
                 choice = int(choice)
@@ -516,7 +538,7 @@ class QuestBoard(Station):
         item2 = candidates[index2]
 
         console.print(f"\n[bold]Combine {item1.name} and {item2.name} for {RECOMBINATION_CREDITS_COST} Credits and {RECOMBINATION_GOLD_COST}g? (y/n)[/bold]")
-        confirm = console.input("[cyan]> [/cyan]").strip().lower()
+        confirm = ask("[cyan]> [/cyan]").strip().lower()
         if confirm != 'y':
             return
 
@@ -549,6 +571,8 @@ class QuestBoard(Station):
                 'defenseType': templateParent.defenseType,
                 'defenseValue': templateParent.defenseValue,
                 'baseDefenseValue': templateParent.baseDefenseValue,
+                'baseDefenseParts': dict(templateParent.baseDefenseParts),
+                'defenseParts': dict(templateParent.defenseParts),
             },
             damages={
                 'damage': templateParent.damage,
@@ -619,7 +643,7 @@ class QuestBoard(Station):
             perUnit = 100 / rune.dropWeight
             console.print(f"  [cyan]{i}.[/cyan] {rune.name} x{quantity} [dim](weight {rune.dropWeight}, {perUnit:.1f} Credits each)[/dim]")
 
-        choice = console.input("\n[cyan]Sell which rune? (0 to cancel):\n> [/cyan]").strip()
+        choice = ask("\n[cyan]Sell which rune? (0 to cancel):\n> [/cyan]").strip()
         try:
             if choice == '0':
                 return
@@ -635,7 +659,7 @@ class QuestBoard(Station):
             return
 
         runeKey, rune, quantity = eligible[index]
-        amountStr = console.input(f"[bold]Sell how many {rune.name}? (max {quantity}):[/bold]\n[cyan]> [/cyan]").strip()
+        amountStr = ask(f"[bold]Sell how many {rune.name}? (max {quantity}):[/bold]\n[cyan]> [/cyan]").strip()
         try:
             amount = int(amountStr)
         except ValueError:
@@ -652,7 +676,7 @@ class QuestBoard(Station):
         category, runeType = runeKey.split('_', 1)
 
         console.print(f"\n[bold]Sell {amount}x {rune.name} for {creditsGained} Credits? (y/n)[/bold]")
-        confirm = console.input("[cyan]> [/cyan]").strip().lower()
+        confirm = ask("[cyan]> [/cyan]").strip().lower()
         if confirm == 'y':
             self.player.removeRune(category, runeType, amount)
             self.credits += creditsGained
@@ -682,7 +706,7 @@ class QuestBoard(Station):
             if len(available) < len(QUEST_SHOP_CATALOG):
                 console.print(f"\n[dim]More runes unlock as the Quest Board levels up.[/dim]")
 
-            choice = console.input("\n[cyan]Buy which rune? (0 to cancel):\n> [/cyan]").strip()
+            choice = ask("\n[cyan]Buy which rune? (0 to cancel):\n> [/cyan]").strip()
             try:
                 if choice == '0':
                     return
@@ -701,7 +725,7 @@ class QuestBoard(Station):
             rune = QUEST_RUNES[runeType]
 
             console.print(f"\n[bold]Buy {rune.name} for {price} Credits? (y/n)[/bold]")
-            confirm = console.input("[cyan]> [/cyan]").strip().lower()
+            confirm = ask("[cyan]> [/cyan]").strip().lower()
             if confirm == 'y':
                 if self.credits < price:
                     printWarning(f"Need {price} Credits! (Current: {self.credits})")
@@ -727,7 +751,7 @@ class QuestBoard(Station):
             equippedTag = " [success](equipped)[/success]" if self.player.equippedTitle == title else ""
             console.print(f"  [cyan]{i}.[/cyan] \"{preview}\"{equippedTag}")
 
-        choice = console.input("\n[cyan]Equip which title? (0 to clear your title, Enter to cancel):\n> [/cyan]").strip()
+        choice = ask("\n[cyan]Equip which title? (0 to clear your title, Enter to cancel):\n> [/cyan]").strip()
         if choice == "":
             return
         try:

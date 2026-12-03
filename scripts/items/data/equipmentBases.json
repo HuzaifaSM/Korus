@@ -1901,6 +1901,342 @@
                 "defenseMax": 163,
                 "minLevel": 88
             }
+        },
+        "armour_evasion": {
+            "Studded Coif": {
+                "minLevel": 1,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    },
+                    "evasion": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    }
+                }
+            },
+            "Hardened Coif": {
+                "minLevel": 10,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    },
+                    "evasion": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    }
+                }
+            },
+            "Scaled Coif": {
+                "minLevel": 20,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "evasion": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    }
+                }
+            },
+            "Lamellar Coif": {
+                "minLevel": 32,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "evasion": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    }
+                }
+            },
+            "Brigand Coif": {
+                "minLevel": 45,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "evasion": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    }
+                }
+            },
+            "Reaver Coif": {
+                "minLevel": 58,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "evasion": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    }
+                },
+                "implicits": {
+                    "stun_avoidance": 5
+                }
+            },
+            "Marauder Coif": {
+                "minLevel": 72,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "evasion": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    }
+                },
+                "implicits": {
+                    "stun_avoidance": 8
+                }
+            },
+            "Warlord Coif": {
+                "minLevel": 88,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    },
+                    "evasion": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    }
+                },
+                "implicits": {
+                    "stun_avoidance": 12
+                }
+            }
+        },
+        "armour_energy_shield": {
+            "Blessed Crown-Helm": {
+                "minLevel": 1,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    },
+                    "energy_shield": {
+                        "defenseMin": 3,
+                        "defenseMax": 4
+                    }
+                }
+            },
+            "Consecrated Crown-Helm": {
+                "minLevel": 10,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    },
+                    "energy_shield": {
+                        "defenseMin": 6,
+                        "defenseMax": 11
+                    }
+                }
+            },
+            "Warded Crown-Helm": {
+                "minLevel": 20,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "energy_shield": {
+                        "defenseMin": 10,
+                        "defenseMax": 17
+                    }
+                }
+            },
+            "Sanctified Crown-Helm": {
+                "minLevel": 32,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "energy_shield": {
+                        "defenseMin": 14,
+                        "defenseMax": 22
+                    }
+                }
+            },
+            "Radiant Crown-Helm": {
+                "minLevel": 45,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "energy_shield": {
+                        "defenseMin": 18,
+                        "defenseMax": 30
+                    }
+                }
+            },
+            "Hallowed Crown-Helm": {
+                "minLevel": 58,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "energy_shield": {
+                        "defenseMin": 24,
+                        "defenseMax": 38
+                    }
+                },
+                "implicits": {
+                    "stun_avoidance": 5
+                }
+            },
+            "Exalted Crown-Helm": {
+                "minLevel": 72,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "energy_shield": {
+                        "defenseMin": 30,
+                        "defenseMax": 49
+                    }
+                },
+                "implicits": {
+                    "stun_avoidance": 8
+                }
+            },
+            "Celestial Crown-Helm": {
+                "minLevel": 88,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    },
+                    "energy_shield": {
+                        "defenseMin": 40,
+                        "defenseMax": 65
+                    }
+                },
+                "implicits": {
+                    "stun_avoidance": 12
+                }
+            }
+        },
+        "evasion_energy_shield": {
+            "Gossamer Veil": {
+                "minLevel": 1,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    },
+                    "energy_shield": {
+                        "defenseMin": 3,
+                        "defenseMax": 4
+                    }
+                }
+            },
+            "Silken Veil": {
+                "minLevel": 10,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    },
+                    "energy_shield": {
+                        "defenseMin": 6,
+                        "defenseMax": 11
+                    }
+                }
+            },
+            "Shimmering Veil": {
+                "minLevel": 20,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "energy_shield": {
+                        "defenseMin": 10,
+                        "defenseMax": 17
+                    }
+                }
+            },
+            "Moonwoven Veil": {
+                "minLevel": 32,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "energy_shield": {
+                        "defenseMin": 14,
+                        "defenseMax": 22
+                    }
+                }
+            },
+            "Spellthread Veil": {
+                "minLevel": 45,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "energy_shield": {
+                        "defenseMin": 18,
+                        "defenseMax": 30
+                    }
+                }
+            },
+            "Dreamveil Veil": {
+                "minLevel": 58,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "energy_shield": {
+                        "defenseMin": 24,
+                        "defenseMax": 38
+                    }
+                }
+            },
+            "Voidthread Veil": {
+                "minLevel": 72,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "energy_shield": {
+                        "defenseMin": 30,
+                        "defenseMax": 49
+                    }
+                }
+            },
+            "Astral Veil": {
+                "minLevel": 88,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    },
+                    "energy_shield": {
+                        "defenseMin": 40,
+                        "defenseMax": 65
+                    }
+                }
+            }
         }
     },
     "chest": {
@@ -2610,6 +2946,357 @@
                 "weight": 15,
                 "requiredClass": "Spectre"
             }
+        },
+        "armour_evasion": {
+            "Studded Brigandine": {
+                "minLevel": 1,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    },
+                    "evasion": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    }
+                }
+            },
+            "Hardened Brigandine": {
+                "minLevel": 10,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    },
+                    "evasion": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    }
+                }
+            },
+            "Scaled Brigandine": {
+                "minLevel": 20,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "evasion": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    }
+                }
+            },
+            "Lamellar Brigandine": {
+                "minLevel": 32,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "evasion": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    }
+                }
+            },
+            "Brigand Brigandine": {
+                "minLevel": 45,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "evasion": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    }
+                },
+                "implicits": {
+                    "damage_reduction": 2
+                }
+            },
+            "Reaver Brigandine": {
+                "minLevel": 58,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "evasion": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    }
+                },
+                "implicits": {
+                    "damage_reduction": 5
+                }
+            },
+            "Marauder Brigandine": {
+                "minLevel": 72,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "evasion": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    }
+                },
+                "implicits": {
+                    "damage_reduction": 10
+                }
+            },
+            "Warlord Brigandine": {
+                "minLevel": 88,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    },
+                    "evasion": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    }
+                },
+                "implicits": {
+                    "damage_reduction": 20
+                }
+            }
+        },
+        "armour_energy_shield": {
+            "Blessed Vestplate": {
+                "minLevel": 1,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    },
+                    "energy_shield": {
+                        "defenseMin": 3,
+                        "defenseMax": 4
+                    }
+                }
+            },
+            "Consecrated Vestplate": {
+                "minLevel": 10,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    },
+                    "energy_shield": {
+                        "defenseMin": 6,
+                        "defenseMax": 11
+                    }
+                }
+            },
+            "Warded Vestplate": {
+                "minLevel": 20,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "energy_shield": {
+                        "defenseMin": 10,
+                        "defenseMax": 17
+                    }
+                }
+            },
+            "Sanctified Vestplate": {
+                "minLevel": 32,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "energy_shield": {
+                        "defenseMin": 14,
+                        "defenseMax": 22
+                    }
+                }
+            },
+            "Radiant Vestplate": {
+                "minLevel": 45,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "energy_shield": {
+                        "defenseMin": 18,
+                        "defenseMax": 30
+                    }
+                },
+                "implicits": {
+                    "damage_reduction": 2
+                }
+            },
+            "Hallowed Vestplate": {
+                "minLevel": 58,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "energy_shield": {
+                        "defenseMin": 24,
+                        "defenseMax": 38
+                    }
+                },
+                "implicits": {
+                    "damage_reduction": 5
+                }
+            },
+            "Exalted Vestplate": {
+                "minLevel": 72,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "energy_shield": {
+                        "defenseMin": 30,
+                        "defenseMax": 49
+                    }
+                },
+                "implicits": {
+                    "damage_reduction": 10
+                }
+            },
+            "Celestial Vestplate": {
+                "minLevel": 88,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    },
+                    "energy_shield": {
+                        "defenseMin": 40,
+                        "defenseMax": 65
+                    }
+                },
+                "implicits": {
+                    "damage_reduction": 20
+                }
+            }
+        },
+        "evasion_energy_shield": {
+            "Gossamer Raiment": {
+                "minLevel": 1,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    },
+                    "energy_shield": {
+                        "defenseMin": 3,
+                        "defenseMax": 4
+                    }
+                }
+            },
+            "Silken Raiment": {
+                "minLevel": 10,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    },
+                    "energy_shield": {
+                        "defenseMin": 6,
+                        "defenseMax": 11
+                    }
+                }
+            },
+            "Shimmering Raiment": {
+                "minLevel": 20,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "energy_shield": {
+                        "defenseMin": 10,
+                        "defenseMax": 17
+                    }
+                }
+            },
+            "Moonwoven Raiment": {
+                "minLevel": 32,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "energy_shield": {
+                        "defenseMin": 14,
+                        "defenseMax": 22
+                    }
+                }
+            },
+            "Spellthread Raiment": {
+                "minLevel": 45,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "energy_shield": {
+                        "defenseMin": 18,
+                        "defenseMax": 30
+                    }
+                }
+            },
+            "Dreamveil Raiment": {
+                "minLevel": 58,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "energy_shield": {
+                        "defenseMin": 24,
+                        "defenseMax": 38
+                    }
+                },
+                "implicits": {
+                    "crit_resistance": 6
+                }
+            },
+            "Voidthread Raiment": {
+                "minLevel": 72,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "energy_shield": {
+                        "defenseMin": 30,
+                        "defenseMax": 49
+                    }
+                },
+                "implicits": {
+                    "crit_resistance": 13
+                }
+            },
+            "Astral Raiment": {
+                "minLevel": 88,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    },
+                    "energy_shield": {
+                        "defenseMin": 40,
+                        "defenseMax": 65
+                    }
+                },
+                "implicits": {
+                    "crit_resistance": 20
+                }
+            }
         }
     },
     "legs": {
@@ -2758,6 +3445,310 @@
                 "defenseMin": 100,
                 "defenseMax": 163,
                 "minLevel": 88
+            }
+        },
+        "armour_evasion": {
+            "Studded Chausses": {
+                "minLevel": 1,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    },
+                    "evasion": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    }
+                }
+            },
+            "Hardened Chausses": {
+                "minLevel": 10,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    },
+                    "evasion": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    }
+                }
+            },
+            "Scaled Chausses": {
+                "minLevel": 20,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "evasion": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    }
+                }
+            },
+            "Lamellar Chausses": {
+                "minLevel": 32,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "evasion": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    }
+                }
+            },
+            "Brigand Chausses": {
+                "minLevel": 45,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "evasion": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    }
+                }
+            },
+            "Reaver Chausses": {
+                "minLevel": 58,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "evasion": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    }
+                },
+                "implicits": {
+                    "speed": 0.02
+                }
+            },
+            "Marauder Chausses": {
+                "minLevel": 72,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "evasion": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    }
+                },
+                "implicits": {
+                    "speed": 0.05
+                }
+            }
+        },
+        "armour_energy_shield": {
+            "Blessed Cuisses": {
+                "minLevel": 1,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    },
+                    "energy_shield": {
+                        "defenseMin": 3,
+                        "defenseMax": 4
+                    }
+                }
+            },
+            "Consecrated Cuisses": {
+                "minLevel": 10,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    },
+                    "energy_shield": {
+                        "defenseMin": 6,
+                        "defenseMax": 11
+                    }
+                }
+            },
+            "Warded Cuisses": {
+                "minLevel": 20,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "energy_shield": {
+                        "defenseMin": 10,
+                        "defenseMax": 17
+                    }
+                }
+            },
+            "Sanctified Cuisses": {
+                "minLevel": 32,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "energy_shield": {
+                        "defenseMin": 14,
+                        "defenseMax": 22
+                    }
+                }
+            },
+            "Radiant Cuisses": {
+                "minLevel": 45,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "energy_shield": {
+                        "defenseMin": 18,
+                        "defenseMax": 30
+                    }
+                }
+            },
+            "Hallowed Cuisses": {
+                "minLevel": 58,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "energy_shield": {
+                        "defenseMin": 24,
+                        "defenseMax": 38
+                    }
+                }
+            },
+            "Exalted Cuisses": {
+                "minLevel": 72,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "energy_shield": {
+                        "defenseMin": 30,
+                        "defenseMax": 49
+                    }
+                }
+            },
+            "Celestial Cuisses": {
+                "minLevel": 88,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    },
+                    "energy_shield": {
+                        "defenseMin": 40,
+                        "defenseMax": 65
+                    }
+                }
+            }
+        },
+        "evasion_energy_shield": {
+            "Gossamer Wraps": {
+                "minLevel": 1,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    },
+                    "energy_shield": {
+                        "defenseMin": 3,
+                        "defenseMax": 4
+                    }
+                }
+            },
+            "Silken Wraps": {
+                "minLevel": 10,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    },
+                    "energy_shield": {
+                        "defenseMin": 6,
+                        "defenseMax": 11
+                    }
+                }
+            },
+            "Shimmering Wraps": {
+                "minLevel": 20,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "energy_shield": {
+                        "defenseMin": 10,
+                        "defenseMax": 17
+                    }
+                }
+            },
+            "Moonwoven Wraps": {
+                "minLevel": 32,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "energy_shield": {
+                        "defenseMin": 14,
+                        "defenseMax": 22
+                    }
+                }
+            },
+            "Spellthread Wraps": {
+                "minLevel": 45,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "energy_shield": {
+                        "defenseMin": 18,
+                        "defenseMax": 30
+                    }
+                }
+            },
+            "Dreamveil Wraps": {
+                "minLevel": 58,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "energy_shield": {
+                        "defenseMin": 24,
+                        "defenseMax": 38
+                    }
+                },
+                "implicits": {
+                    "speed": 0.02
+                }
+            },
+            "Voidthread Wraps": {
+                "minLevel": 72,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "energy_shield": {
+                        "defenseMin": 30,
+                        "defenseMax": 49
+                    }
+                },
+                "implicits": {
+                    "speed": 0.05
+                }
             }
         }
     },
@@ -3083,6 +4074,351 @@
                 "defenseMax": 86,
                 "minLevel": 45,
                 "weight": 15
+            }
+        },
+        "armour_evasion": {
+            "Studded Treads": {
+                "minLevel": 1,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    },
+                    "evasion": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    }
+                }
+            },
+            "Hardened Treads": {
+                "minLevel": 10,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    },
+                    "evasion": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    }
+                }
+            },
+            "Scaled Treads": {
+                "minLevel": 20,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "evasion": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    }
+                }
+            },
+            "Lamellar Treads": {
+                "minLevel": 32,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "evasion": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    }
+                }
+            },
+            "Brigand Treads": {
+                "minLevel": 45,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "evasion": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    }
+                }
+            },
+            "Reaver Treads": {
+                "minLevel": 58,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "evasion": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    }
+                },
+                "implicits": {
+                    "thorns": 3
+                }
+            },
+            "Marauder Treads": {
+                "minLevel": 72,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "evasion": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    }
+                },
+                "implicits": {
+                    "thorns": 5
+                }
+            },
+            "Warlord Treads": {
+                "minLevel": 88,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    },
+                    "evasion": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    }
+                },
+                "implicits": {
+                    "thorns": 8
+                }
+            }
+        },
+        "armour_energy_shield": {
+            "Blessed Sabatons": {
+                "minLevel": 1,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    },
+                    "energy_shield": {
+                        "defenseMin": 3,
+                        "defenseMax": 4
+                    }
+                }
+            },
+            "Consecrated Sabatons": {
+                "minLevel": 10,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    },
+                    "energy_shield": {
+                        "defenseMin": 6,
+                        "defenseMax": 11
+                    }
+                }
+            },
+            "Warded Sabatons": {
+                "minLevel": 20,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "energy_shield": {
+                        "defenseMin": 10,
+                        "defenseMax": 17
+                    }
+                }
+            },
+            "Sanctified Sabatons": {
+                "minLevel": 32,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "energy_shield": {
+                        "defenseMin": 14,
+                        "defenseMax": 22
+                    }
+                }
+            },
+            "Radiant Sabatons": {
+                "minLevel": 45,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "energy_shield": {
+                        "defenseMin": 18,
+                        "defenseMax": 30
+                    }
+                }
+            },
+            "Hallowed Sabatons": {
+                "minLevel": 58,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "energy_shield": {
+                        "defenseMin": 24,
+                        "defenseMax": 38
+                    }
+                },
+                "implicits": {
+                    "thorns": 3
+                }
+            },
+            "Exalted Sabatons": {
+                "minLevel": 72,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "energy_shield": {
+                        "defenseMin": 30,
+                        "defenseMax": 49
+                    }
+                },
+                "implicits": {
+                    "thorns": 5
+                }
+            },
+            "Celestial Sabatons": {
+                "minLevel": 88,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    },
+                    "energy_shield": {
+                        "defenseMin": 40,
+                        "defenseMax": 65
+                    }
+                },
+                "implicits": {
+                    "thorns": 8
+                }
+            }
+        },
+        "evasion_energy_shield": {
+            "Gossamer Slippers": {
+                "minLevel": 1,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 5,
+                        "defenseMax": 10
+                    },
+                    "energy_shield": {
+                        "defenseMin": 3,
+                        "defenseMax": 4
+                    }
+                }
+            },
+            "Silken Slippers": {
+                "minLevel": 10,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 12,
+                        "defenseMax": 21
+                    },
+                    "energy_shield": {
+                        "defenseMin": 6,
+                        "defenseMax": 11
+                    }
+                }
+            },
+            "Shimmering Slippers": {
+                "minLevel": 20,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "energy_shield": {
+                        "defenseMin": 10,
+                        "defenseMax": 17
+                    }
+                }
+            },
+            "Moonwoven Slippers": {
+                "minLevel": 32,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "energy_shield": {
+                        "defenseMin": 14,
+                        "defenseMax": 22
+                    }
+                }
+            },
+            "Spellthread Slippers": {
+                "minLevel": 45,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "energy_shield": {
+                        "defenseMin": 18,
+                        "defenseMax": 30
+                    }
+                }
+            },
+            "Dreamveil Slippers": {
+                "minLevel": 58,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "energy_shield": {
+                        "defenseMin": 24,
+                        "defenseMax": 38
+                    }
+                },
+                "implicits": {
+                    "speed": 0.04
+                }
+            },
+            "Voidthread Slippers": {
+                "minLevel": 72,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "energy_shield": {
+                        "defenseMin": 30,
+                        "defenseMax": 49
+                    }
+                },
+                "implicits": {
+                    "speed": 0.09
+                }
+            },
+            "Astral Slippers": {
+                "minLevel": 88,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    },
+                    "energy_shield": {
+                        "defenseMin": 40,
+                        "defenseMax": 65
+                    }
+                },
+                "implicits": {
+                    "speed": 0.15
+                }
             }
         }
     },
@@ -3423,6 +4759,396 @@
                 "minLevel": 88,
                 "weight": 15,
                 "requiredClass": "Paladin"
+            }
+        },
+        "armour_evasion": {
+            "Studded Roundel": {
+                "minLevel": 1,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 2,
+                        "defenseMax": 5
+                    },
+                    "evasion": {
+                        "defenseMin": 2,
+                        "defenseMax": 5
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 10
+                }
+            },
+            "Hardened Roundel": {
+                "minLevel": 10,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 7,
+                        "defenseMax": 11
+                    },
+                    "evasion": {
+                        "defenseMin": 7,
+                        "defenseMax": 11
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 14
+                }
+            },
+            "Scaled Roundel": {
+                "minLevel": 20,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 11,
+                        "defenseMax": 18
+                    },
+                    "evasion": {
+                        "defenseMin": 11,
+                        "defenseMax": 18
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 18
+                }
+            },
+            "Lamellar Roundel": {
+                "minLevel": 32,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 15,
+                        "defenseMax": 24
+                    },
+                    "evasion": {
+                        "defenseMin": 15,
+                        "defenseMax": 24
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 22
+                }
+            },
+            "Brigand Roundel": {
+                "minLevel": 45,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 19,
+                        "defenseMax": 31
+                    },
+                    "evasion": {
+                        "defenseMin": 19,
+                        "defenseMax": 31
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 27
+                }
+            },
+            "Reaver Roundel": {
+                "minLevel": 58,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 25,
+                        "defenseMax": 40
+                    },
+                    "evasion": {
+                        "defenseMin": 25,
+                        "defenseMax": 40
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 32
+                }
+            },
+            "Marauder Roundel": {
+                "minLevel": 72,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 32,
+                        "defenseMax": 52
+                    },
+                    "evasion": {
+                        "defenseMin": 32,
+                        "defenseMax": 52
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 36
+                }
+            },
+            "Warlord Roundel": {
+                "minLevel": 88,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 42,
+                        "defenseMax": 69
+                    },
+                    "evasion": {
+                        "defenseMin": 42,
+                        "defenseMax": 69
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 40
+                }
+            }
+        },
+        "armour_energy_shield": {
+            "Blessed Ward-Shield": {
+                "minLevel": 1,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 2,
+                        "defenseMax": 5
+                    },
+                    "energy_shield": {
+                        "defenseMin": 2,
+                        "defenseMax": 3
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 10
+                }
+            },
+            "Consecrated Ward-Shield": {
+                "minLevel": 10,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 7,
+                        "defenseMax": 11
+                    },
+                    "energy_shield": {
+                        "defenseMin": 3,
+                        "defenseMax": 6
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 14
+                }
+            },
+            "Warded Ward-Shield": {
+                "minLevel": 20,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 11,
+                        "defenseMax": 18
+                    },
+                    "energy_shield": {
+                        "defenseMin": 5,
+                        "defenseMax": 9
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 18
+                }
+            },
+            "Sanctified Ward-Shield": {
+                "minLevel": 32,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 15,
+                        "defenseMax": 24
+                    },
+                    "energy_shield": {
+                        "defenseMin": 8,
+                        "defenseMax": 12
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 22
+                }
+            },
+            "Radiant Ward-Shield": {
+                "minLevel": 45,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 19,
+                        "defenseMax": 31
+                    },
+                    "energy_shield": {
+                        "defenseMin": 10,
+                        "defenseMax": 16
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 27
+                }
+            },
+            "Hallowed Ward-Shield": {
+                "minLevel": 58,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 25,
+                        "defenseMax": 40
+                    },
+                    "energy_shield": {
+                        "defenseMin": 13,
+                        "defenseMax": 21
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 32
+                }
+            },
+            "Exalted Ward-Shield": {
+                "minLevel": 72,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 32,
+                        "defenseMax": 52
+                    },
+                    "energy_shield": {
+                        "defenseMin": 16,
+                        "defenseMax": 27
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 36
+                }
+            },
+            "Celestial Ward-Shield": {
+                "minLevel": 88,
+                "parts": {
+                    "armour": {
+                        "defenseMin": 42,
+                        "defenseMax": 69
+                    },
+                    "energy_shield": {
+                        "defenseMin": 22,
+                        "defenseMax": 36
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 40
+                }
+            }
+        },
+        "evasion_energy_shield": {
+            "Gossamer Mirror-Shield": {
+                "minLevel": 1,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 2,
+                        "defenseMax": 5
+                    },
+                    "energy_shield": {
+                        "defenseMin": 2,
+                        "defenseMax": 3
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 10
+                }
+            },
+            "Silken Mirror-Shield": {
+                "minLevel": 10,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 7,
+                        "defenseMax": 11
+                    },
+                    "energy_shield": {
+                        "defenseMin": 3,
+                        "defenseMax": 6
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 14
+                }
+            },
+            "Shimmering Mirror-Shield": {
+                "minLevel": 20,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 11,
+                        "defenseMax": 18
+                    },
+                    "energy_shield": {
+                        "defenseMin": 5,
+                        "defenseMax": 9
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 18
+                }
+            },
+            "Moonwoven Mirror-Shield": {
+                "minLevel": 32,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 15,
+                        "defenseMax": 24
+                    },
+                    "energy_shield": {
+                        "defenseMin": 8,
+                        "defenseMax": 12
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 22
+                }
+            },
+            "Spellthread Mirror-Shield": {
+                "minLevel": 45,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 19,
+                        "defenseMax": 31
+                    },
+                    "energy_shield": {
+                        "defenseMin": 10,
+                        "defenseMax": 16
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 27
+                }
+            },
+            "Dreamveil Mirror-Shield": {
+                "minLevel": 58,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 25,
+                        "defenseMax": 40
+                    },
+                    "energy_shield": {
+                        "defenseMin": 13,
+                        "defenseMax": 21
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 32
+                }
+            },
+            "Voidthread Mirror-Shield": {
+                "minLevel": 72,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 32,
+                        "defenseMax": 52
+                    },
+                    "energy_shield": {
+                        "defenseMin": 16,
+                        "defenseMax": 27
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 36
+                }
+            },
+            "Astral Mirror-Shield": {
+                "minLevel": 88,
+                "parts": {
+                    "evasion": {
+                        "defenseMin": 42,
+                        "defenseMax": 69
+                    },
+                    "energy_shield": {
+                        "defenseMin": 22,
+                        "defenseMax": 36
+                    }
+                },
+                "implicits": {
+                    "chance_to_block": 40
+                }
             }
         }
     },

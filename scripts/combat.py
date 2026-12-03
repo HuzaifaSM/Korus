@@ -1,8 +1,7 @@
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Dict
 from enum import Enum
 from copy import deepcopy
 import random
-from rich.text import Text
 from .entities import Entity
 from .enemies.enemy import Enemy
 from .abilities import StatusEffect, resolveEffects
@@ -10,8 +9,21 @@ from .styles import (
     console, printWarning, formatDamageBreakdown, pause
 )
 from .enemies.enemyAi import EnemyAI
+from .mathUtils import roundHalfUp
+from .events.bus import bus
+from .events.events import Narration
+from .presenters.combatLogRecorder import CombatLogRecorder
+from .events.worldEvents import UnitKilled, HitTaken, AttackBlocked
+from .items.marketEffects import modifyOutgoingHit, modifyIncomingHit, ignoresResistance, reflectDebuff
+from .items.damageMixing import applyAddedDamage, applyMixing
+from .hit import Hit, IGNORES_BLOCK, IGNORES_EVASION, IGNORES_ARMOUR, IGNORES_ENERGY_SHIELD
 
-_TRUE_ORIGINAL_PRINT = console.print
+def _actsOn(hit: Hit, ignoring) -> bool:
+    """True if a defence that skips the `ignoring` types has anything to act on. A hit that has been reduced to nothing still
+    counts by the type it had, so a 0-damage attack rolls the same defences it always did."""
+    if hit.parts:
+        return hit.portion(ignoring) > 0
+    return hit.typeHint not in ignoring
 
 class TurnPhase(Enum):
     PLAYER_TURN = "player"
@@ -58,17 +70,22 @@ class CombatUnit:
         self._recalculateInitiative()
 
         if not self.statusEffects:
-            return
+            return []
 
         expiredEffects = []
+        killers = []
         for effect in self.statusEffects:
             if effect.tick():
                 expiredEffects.append(effect)
+            if effect.lethalHit is not None:
+                killers.append(effect)
+                break # nothing left to tick on a dead unit
         
         # Remove expired effects
         for effect in expiredEffects:
             self.statusEffects.remove(effect)
-            console.print(f"  [dim]- {effect.name.capitalize()} has worn off![/dim]")
+            bus.emit(Narration(f"  [dim]- {effect.name.capitalize()} has worn off![/dim]"))
+        return killers
 
     def rollStunAvoidance(self) -> bool:
         avoidance = self.entity._stats['Bonuses']['stun_avoidance']
@@ -76,7 +93,7 @@ class CombatUnit:
             return False
         
         if random.random() * 100 < avoidance:
-            console.print(f"  [buff]- {self.entity._name} avoided being stunned! ({avoidance}% chance)[/buff]")
+            bus.emit(Narration(f"  [buff]- {self.entity._name} avoided being stunned! ({avoidance}% chance)[/buff]"))
             return True
         return False
 
@@ -162,6 +179,9 @@ class CombatUnit:
 
         baseResist = min(baseResist, 75)
 
+        if attacker is not None and baseResist > 0 and ignoresResistance(attacker):
+            return 0.0
+
         if attacker is not None and baseResist > 0:
             pen = max(0, min(200, attacker._stats['Bonuses'].get('resistance_penetration', 0)))
             if pen > 0:
@@ -190,7 +210,7 @@ class CombatUnit:
 
 class CombatManager:
     def __init__(self):
-        self.units: List[CombatUnit] = []
+        self.units: Dict[Entity, CombatUnit] = {}
         self.turnOrder: List[CombatUnit] = []
         self.currentTurnIndex = 0
         self.currentPhase = TurnPhase.PLAYER_TURN
@@ -199,17 +219,17 @@ class CombatManager:
         self._enemyDecisions = {}
         self._enemyIndexMap = {}
         self.battleLog: list[str] = []
+        self._logRecorder: Optional[CombatLogRecorder] = None
 
     def registerUnit(self, entity: Entity, team: str = "player") -> CombatUnit:
         initiative = int(entity._speed * 10) + random.randint(0, 5)
         unit = CombatUnit(entity, team, initiative)
-        self.units.append(unit)
+        self.units[entity] = unit
         return unit
-    
+
     def unregisterUnit(self, unit: CombatUnit):
         unit.isActive = False
-        if unit in self.units:
-            self.units.remove(unit)
+        self.units.pop(unit.entity, None)
         if unit in self.turnOrder:
             self.turnOrder.remove(unit)
 
@@ -217,11 +237,12 @@ class CombatManager:
         self.battleActive = True
         self.turnNumber = 1
         self.currentTurnIndex = 0
-        self.units = []
+        self.units = {}
         self.battleLog = []
         self.combatLog: List[str] = []
-        self._originalPrint = _TRUE_ORIGINAL_PRINT
-        console.print = self._capturePrint
+        if self._logRecorder:
+            self._logRecorder.stop()
+        self._logRecorder = CombatLogRecorder(bus, self.combatLog, lambda: self.turnNumber)
 
         self.player = self.registerUnit(player, "player")
         enemyUnits = [self.registerUnit(enemy, "enemy") for enemy in enemies]
@@ -232,21 +253,24 @@ class CombatManager:
             enemy.onCombatStart(self, e)
             enemy._mythicDispatch('onCombatStart', self, e)
 
-        self.turnOrder = sorted(
-            [u for u in self.units if u.isActive],
-            key=lambda u: u.initiative,
-            reverse=True
-        )
+        self.updateTurnOrder()
 
-        console.print("\n[bold cyan]=== Turn Order ===[/bold cyan]")
+        bus.emit(Narration("\n[bold cyan]=== Turn Order ===[/bold cyan]"))
         for i, unit in enumerate(self.turnOrder, 1):
             teamColour = "green" if unit.team == "player" else "red"
-            console.print(f"  [dim]{i}.[/dim] [{teamColour}]{unit.entity._name}[/{teamColour}] [dim]({unit.team}) - Initiative: {unit.initiative}[/dim]")
+            bus.emit(Narration(f"  [dim]{i}.[/dim] [{teamColour}]{unit.entity._name}[/{teamColour}] [dim]({unit.team}) - Initiative: {unit.initiative}[/dim]"))
         pause()
 
         if self.turnOrder:
             self._setPhaseForUnit(self.turnOrder[0])
-       
+
+    def updateTurnOrder(self):
+        self.turnOrder = sorted(
+            [u for u in self.units.values() if u.isActive],
+            key=lambda u: u.initiative,
+            reverse=True
+        )
+    
     def nextTurn(self):
         if len(self.allAlive) == 0:
             return
@@ -257,6 +281,8 @@ class CombatManager:
         if currentUnit: #reduce all ability cooldowns by 1 turn
             currentUnit.entity.onTurnEnd()
             currentUnit.entity._mythicDispatch('onTurnEnd')
+            if currentUnit.entity.modifiers.clearTurn(): # buffs that last 'for the rest of the turn' end here, before anyone else acts
+                currentUnit.entity._recalculateStats(False, True)
             for ability in currentUnit.entity._abilities.values():
                 if ability.cooldown > 0:
                     ability.cooldown -= 1
@@ -270,20 +296,16 @@ class CombatManager:
 
             for unit in self.turnOrder: #reset all units for new round
                 if unit.isActive:
-                    unit.resetTurn()
+                    self._resetUnit(unit)
 
-        self.turnOrder = sorted(
-            [u for u in self.units if u.isActive],
-            key=lambda u: u.initiative,
-            reverse=True
-        )
+        self.updateTurnOrder()
 
         nextUnit = self.getCurrentUnit() #get next unit, skip if stunned
         if nextUnit:
             attempts = 0
             while not nextUnit.canAct and attempts < len(self.turnOrder):
-                console.print(f"[warning]{nextUnit.entity._name} is stunned and cannot act![/warning]")
-                nextUnit.resetTurn()
+                bus.emit(Narration(f"[warning]{nextUnit.entity._name} is stunned and cannot act![/warning]"))
+                self._resetUnit(nextUnit)
                 self.currentTurnIndex += 1
                 if self.currentTurnIndex >= len(self.turnOrder):
                     self.currentTurnIndex = 0
@@ -291,7 +313,7 @@ class CombatManager:
                     self._enemyDecisions = {}
                     for unit in self.turnOrder:
                         if unit.isActive:
-                            unit.resetTurn()
+                            self._resetUnit(unit)
                 nextUnit = self.getCurrentUnit()
                 attempts += 1
 
@@ -309,7 +331,10 @@ class CombatManager:
         return None
     
     def getUnitsInTeam(self, team: str) -> List[CombatUnit]:
-        return [u for u in self.units if u.team == team and u.isActive]
+        return [u for u in self.units.values() if u.team == team and u.isActive]
+
+    def getEntitiesInTeam(self, team: str) -> List[Entity]:
+        return [e for e, u in self.units.items() if u.team == team and u.isActive]
     
     def isTeamDefeated(self, team: str) -> bool:
         teamUnits = self.getUnitsInTeam(team)
@@ -324,104 +349,97 @@ class CombatManager:
             return "player"
         return None
 
-    def _capturePrint(self, *args, **kwargs):
-        parts = []
-        for arg in args:
-            plain = Text.from_markup(arg).plain if isinstance(arg, str) else str(arg)
-            if plain.strip():
-                parts.append(plain.strip())
-        if parts:
-            self.combatLog.append(f"[Turn {self.turnNumber}] {' '.join(parts)}")
-        self._originalPrint(*args, **kwargs)
-
     def endBattle(self):
         self.battleActive = False
-        console.print = _TRUE_ORIGINAL_PRINT
-        if hasattr(self, '_originalPrint'):
-            del self._originalPrint
+        if self._logRecorder:
+            self._logRecorder.stop()
 
     def addStatusEffect(self, target: Entity, statusEffect: StatusEffect, attacker: Entity):
         statusEffect.target = target
         statusEffect.attacker = attacker
-        targetUnit = None
-        for unit in self.units:
-            if unit.entity == target:
-                targetUnit = unit
-                break
+        targetUnit = self.units.get(target)
         if targetUnit:
             targetUnit.statusEffects.append(statusEffect)
-            console.print(f"  [debuff]- {target._name} is afflicted with {statusEffect.name.capitalize()}![/debuff]")
+            bus.emit(Narration(f"  [debuff]- {target._name} is afflicted with {statusEffect.name.capitalize()}![/debuff]"))
+
+    def _resetUnit(self, unit: CombatUnit):
+        """Starts a unit's round, and credits any kill its damage over time made to whoever applied it"""
+        for effect in unit.resetTurn():
+            hit, effect.lethalHit = effect.lethalHit, None
+            attacker, victim = effect.attacker, effect.target
+            if attacker is None or attacker is victim or attacker._isDead:
+                continue
+            killData = {'damage': hit.total, 'damageType': hit.primary, 'mechanics': [], 'ability': None, 'hit': hit, 'dot': effect.name}
+            attacker.onKill(victim, killData, self)
+            attacker._mythicDispatch('onKill', victim, killData, self)
+            bus.emit(UnitKilled(attacker, victim))
 
     def checkDead(self, target: Entity):
         if type(target) is list:
             target = target[0]
         if target._isDead:
-            for unit in self.units:
-                if unit.entity == target:
-                    self.unregisterUnit(unit)
+            unit = self.units.get(target)
+            if unit:
+                self.unregisterUnit(unit)
             return True
         return False
 
-    def applyDamageWithDefenses(self, target: Entity, damage: int, damageType: str, combatUnit: CombatUnit=None, armourIgnorePercent: float = 0.0) -> Tuple[int, int, int, bool, bool]:
-        finalDamage = damage
-
+    def applyDefenses(self, hit: Hit, combatUnit: CombatUnit = None, armourIgnorePercent: float = 0.0):
+        """Runs a hit through its target's defences, shrinking it in place. What each defence did is recorded on the hit.
+        Block and evasion are rolled once for the whole hit and remove every part they can touch; armour is worked out on the
+        whole armourable total and taken off those parts in proportion. Which parts a defence skips is set in hit.py."""
+        target = hit.target
         energyShield = target.energyShield
 
-        didEvade = False
-        didBlock = False
-        armourDamagePrevented = 0
-        esDamagePrevented = 0
-
-        if damageType != 'ethereal': # blocking negates all damage apart from ethereal - even 'true' damage
+        if _actsOn(hit, IGNORES_BLOCK): # blocking negates everything apart from ethereal - even 'true' damage
             blockChance = target._stats['Bonuses']['chance_to_block']
             if blockChance > 0 and random.random() * 100 < blockChance:
-                didBlock = True
+                hit.blocked = True
                 target.onBlock(self)
                 target._mythicDispatch('onBlock', self)
-                return 0, armourDamagePrevented, esDamagePrevented, didEvade, didBlock
+                hit.nullify(IGNORES_BLOCK)
+                if hit.total <= 0:
+                    return
 
-        if damageType != 'true': # true damage ignores all other defenses
-            if damageType != 'psychic': # psychic ignores evasion
-                effectiveEvasion = target.getEffectiveEvasion(damageType, combatUnit)
-                rollCount = max(1, target.getEvasionRollCount(damageType))
-                didEvade = any(combatUnit.checkEvade(effectiveEvasion) for _ in range(rollCount))
+        if _actsOn(hit, IGNORES_EVASION): # psychic and true ignore evasion
+            effectiveEvasion = target.getEffectiveEvasion(hit.primary, combatUnit)
+            rollCount = max(1, target.getEvasionRollCount(hit.primary))
+            if any(combatUnit.checkEvade(effectiveEvasion) for _ in range(rollCount)):
+                hit.evaded = True
+                target.onEvade(self)
+                target._mythicDispatch('onEvade', self)
+                hit.nullify(IGNORES_EVASION)
+                if hit.total <= 0:
+                    return
 
-                if didEvade:
-                    target.onEvade(self)
-                    target._mythicDispatch('onEvade', self)
-                    return 0, armourDamagePrevented, esDamagePrevented, True, didBlock
+        if _actsOn(hit, IGNORES_ARMOUR): # ethereal and true ignore armour
+            armourable = hit.portion(IGNORES_ARMOUR)
+            effectiveArmour = target.getEffectiveArmour(hit.primary, combatUnit)
+            reduction = combatUnit.calculateArmourReduction(armourable, armourIgnorePercent, effectiveArmour)
+            hit.armourPrevented = armourable * reduction
+            hit.reduce(hit.armourPrevented, IGNORES_ARMOUR)
 
-            if damageType != 'ethereal': # ethereal ignores armour
-                effectiveArmour = target.getEffectiveArmour(damageType, combatUnit)
-                reduction = combatUnit.calculateArmourReduction(finalDamage, armourIgnorePercent, effectiveArmour)
-                armourDamagePrevented = int(finalDamage * reduction)
-                finalDamage -= armourDamagePrevented
-
-            if damageType != 'chaos': # chaos ignores energy shield
-                if energyShield > 0:
-                    if finalDamage >= energyShield:
-                        esDamagePrevented = energyShield
-                        finalDamage -= energyShield
-                        target._stats['energy_shield'] = 0
-                        console.print(f"    [warning]{target._name}'s energy shield was broken![/warning]")
-                        target.onEnergyShieldBroken(self)
-                        target._mythicDispatch('onEnergyShieldBroken', self)
-                    else:
-                        esDamagePrevented = finalDamage
-                        target._stats['energy_shield'] -= finalDamage
-                        console.print(f"    [cyan]{target._name}'s energy shield absorbed {finalDamage:.0f} damage![/cyan]")
-                        return 0, armourDamagePrevented, esDamagePrevented, False, didBlock
-
-        return finalDamage, armourDamagePrevented, esDamagePrevented, didEvade, didBlock
+        if _actsOn(hit, IGNORES_ENERGY_SHIELD): # chaos and true ignore energy shield
+            shieldable = hit.portion(IGNORES_ENERGY_SHIELD)
+            if energyShield > 0 and shieldable >= 0.5: # a hit that would round to 0 damage is ignored by energy shield
+                absorbed = roundHalfUp(shieldable) # energy shield is a whole-number pool, so the damage is rounded here
+                if absorbed >= energyShield:
+                    hit.shieldPrevented = energyShield
+                    hit.reduce(energyShield, IGNORES_ENERGY_SHIELD)
+                    target._stats['energy_shield'] = 0
+                    bus.emit(Narration(f"    [warning]{target._name}'s energy shield was broken![/warning]"))
+                    target.onEnergyShieldBroken(self)
+                    target._mythicDispatch('onEnergyShieldBroken', self)
+                else:
+                    hit.shieldPrevented = absorbed
+                    target._stats['energy_shield'] -= absorbed
+                    bus.emit(Narration(f"    [cyan]{target._name}'s energy shield absorbed {absorbed} damage![/cyan]"))
+                    hit.nullify(IGNORES_ENERGY_SHIELD)
 
     def performAttack(self, attacker: Entity, target: Entity, abilityName: str = None):
-        attackerUnit = None
-        targetUnit = None
-        for unit in self.units:
-            if unit.entity == attacker:
-                attackerUnit = unit
-            elif unit.entity == target:
-                targetUnit = unit
+        attackerUnit = self.units.get(attacker)
+        # target can be a list (multi-target calls) and lists aren't hashable; a self-target keeps targetUnit as None, as before
+        targetUnit = None if isinstance(target, list) or target is attacker else self.units.get(target)
 
         if not attackerUnit:
             return False
@@ -430,17 +448,19 @@ class CombatManager:
 
         if abilityName and abilityName in attacker._abilities:
             ability = attacker._abilities[abilityName]
-            console.print(f"\n[cyan]{attacker._name}[/cyan] uses [bold]{abilityName}[/bold]")
+            bus.emit(Narration(f"\n[cyan]{attacker._name}[/cyan] uses [bold]{abilityName}[/bold]"))
 
             if ability.cooldown > 0:
                 printWarning(f"  - {abilityName} is on cooldown for {ability.cooldown} more turn(s).")
                 return False
             ability.cooldown = ability.maxCooldown  # set here (not just in onAttack) so heal/buff-category abilities go on cooldown too
 
+            staminaBefore = attacker._stamina
             if attackerUnit.team == 'player':
                 ability.applyResourceCosts(attacker)
             else:
                 attacker._stamina = max(0, attacker._stamina - ability.staminaCost)
+            attacker.combatState['staminaSpent'] = max(0, staminaBefore - attacker._stamina) # what a block can refund later
 
             selfEffects = ability.effects.get('self', {})
             attackerAscendancy = getattr(attacker, '_ascendancy', None)
@@ -479,7 +499,7 @@ class CombatManager:
                 if attackerUnit.team == "player":
                     targets = self.allAlive
                 else:
-                    targets = [u.entity for u in self.getUnitsInTeam("player")]
+                    targets = self.getEntitiesInTeam("player")
             elif ability.targets == "all_allies":
                 targets = list(self.allAlive)  # 0-damage, no target-side effects on these - just needs a non-empty list
             elif ability.targets == "multiple":
@@ -487,7 +507,7 @@ class CombatManager:
                 if attackerUnit.team == "player":
                     available = self.allAlive
                 else:
-                    available = [u.entity for u in self.getUnitsInTeam("player")]
+                    available = self.getEntitiesInTeam("player")
                 targets = random.sample(available, min(numTargets, len(available)))
             else:
                 if not isinstance(target, list):
@@ -496,12 +516,12 @@ class CombatManager:
             damage = ability.calculateDamage(attacker._damage)
             damageType = ability.damageType if ability.damageType else attacker._damageType
             if attackerUnit:
-                damage = int(damage * attackerUnit.getDamageModifier())
+                damage = damage * attackerUnit.getDamageModifier()
 
             if 'execute_bonus' in ability.tags:
                 if target._health <= target._maxHealth * 0.5:
-                    damage = int(damage * 1.5)
-                    console.print(f"  [dark_red]{target._name} is below 50% Health - damage increased![/dark_red]")
+                    damage = damage * 1.5
+                    bus.emit(Narration(f"  [dark_red]{target._name} is below 50% Health - damage increased![/dark_red]"))
 
             # TARGETING + PRE-DAMAGE MECHANICS
 
@@ -526,8 +546,8 @@ class CombatManager:
             attacker._mythicDispatch('onAfterCritRoll', targetUnit, targets, self)
 
             if isCrit:
-                damage = int(damage * critMult)
-                console.print(f"[bold gold1]✨ CRITICAL {'HIT' if damageType != 'heal' else 'HEAL'}! ✨[/bold gold1] [damage]{critMult*100:.0f}%[/damage] {'damage' if damageType != 'heal' else 'healing'}!")
+                damage = damage * critMult
+                bus.emit(Narration(f"[bold gold1]✨ CRITICAL {'HIT' if damageType != 'heal' else 'HEAL'}! ✨[/bold gold1] [damage]{critMult*100:.0f}%[/damage] {'damage' if damageType != 'heal' else 'healing'}!"))
 
                 damage = attacker.onCrit(targets, self, damage)
                 for _mResult in attacker._mythicDispatch('onCrit', targets, self, damage):
@@ -543,7 +563,7 @@ class CombatManager:
                 return
 
             if damageType == 'heal':
-                heal = int(ability.healBase + (attacker._maxHealth * ability.healPercent))
+                heal = ability.healBase + (attacker._maxHealth * ability.healPercent) # Entity.heal rounds it
                 attacker.heal(heal, reason=abilityName)
             else:
                 # DAMAGE
@@ -552,7 +572,7 @@ class CombatManager:
                     attacks = attacker.numMultihits
                     attacker.onMultihitActivated()
                     attacker._mythicDispatch('onMultihitActivated')
-                    console.print(f"[multihit]Multihit activated! Attacking {attacks} times.[/multihit]")
+                    bus.emit(Narration(f"[multihit]Multihit activated! Attacking {attacks} times.[/multihit]"))
 
                 starterDamage = damage * (0.75 if attacks > 1 else 1)
 
@@ -560,98 +580,109 @@ class CombatManager:
                     for t in targets:
                         if t._isDead: # a prior multihit repetition already killed this target (and unregistered it)
                             continue
-                        finalDamage = starterDamage
-                        baseDamageForBreakdown = int(finalDamage)
+                        hit = Hit.single(starterDamage, damageType, attacker=attacker, target=t, ability=ability,
+                                         isCrit=isCrit, critMultiplier=critMult if isCrit else 1.0)
+                        baseDamageForBreakdown = hit.damage # rounded for display inside formatDamageBreakdown
                         attacker._damageLog = []
+                        applyAddedDamage(hit, attacker) # the weapon's added damage of specific types
+                        gainedDamage = applyMixing(hit, attacker) # conversions and gains from the attacker's affixes
+                        if gainedDamage > 0:
+                            attacker._logDamage("Damage Gained as Extra", flat=gainedDamage)
 
-                        mechanics: List[StatusEffect] = [deepcopy(m) for m in effectsBeforeTargeting]
+                        mechanics: List[StatusEffect] = hit.mechanics
+                        mechanics.extend(deepcopy(m) for m in effectsBeforeTargeting)
                         mechanics.extend(resolveEffects(targetEffectsDict))
 
-                        targetUnit = None
-                        for unit in self.units:
-                            if unit.entity == t:
-                                targetUnit = unit
-                                break
+                        targetUnit = self.units.get(t)
 
                         if targetUnit:
                             vulnMult = targetUnit.getVulnerabilityModifier()
                             if vulnMult > 1.0:
-                                finalDamage = int(finalDamage * vulnMult)
+                                hit.damage = hit.damage * vulnMult
                                 attacker._logDamage(f"{t._name} Vulnerable", percent=vulnMult - 1.0)
 
                         if len(targets) > 1:
-                            finalDamage = int(finalDamage * 0.8)
+                            hit.damage = hit.damage * 0.8
                             attacker._logDamage("Multiple Targets", percent=-0.2)
-                            console.print(f"  [dim]|- Hitting {t._name}[/dim]")
+                            bus.emit(Narration(f"  [dim]|- Hitting {t._name}[/dim]"))
 
-                        finalDamage = attacker.onPrepareHit(t, targetUnit, finalDamage, damageType, self)
-                        for _mResult in attacker._mythicDispatch('onPrepareHit', t, targetUnit, finalDamage, damageType, self):
-                            finalDamage = _mResult
+                        attacker.onPrepareHit(hit, t, targetUnit, self)
+                        for _mResult in attacker._mythicDispatch('onPrepareHit', t, targetUnit, hit.damage, hit.primary, self):
+                            hit.damage = _mResult
+                        hit.damage, marketStatuses = modifyOutgoingHit(attacker, t, targetUnit, hit.damage)
+                        mechanics.extend(marketStatuses)
                         mechanics.extend(attacker._pendingEffects)
                         attacker._pendingEffects = []
 
-                        finalDamage = t.onBeforeHit(finalDamage, damageType, attacker, self)
-                        for _mResult in t._mythicDispatch('onBeforeHit', finalDamage, damageType, attacker, self):
-                            finalDamage = _mResult
+                        t.onBeforeHit(hit, attacker, self)
+                        for _mResult in t._mythicDispatch('onBeforeHit', hit.damage, hit.primary, attacker, self):
+                            hit.damage = _mResult
+                        hit.damage = modifyIncomingHit(t, attacker, hit.damage)
 
-                        finalDamage, damageType = attacker.onAttack(finalDamage, damageType, targetUnit, self, ability, isCrit)
-                        for _mResult in attacker._mythicDispatch('onAttack', finalDamage, damageType, targetUnit, self, ability, isCrit):
+                        attacker.onAttack(hit, targetUnit, self, ability, isCrit)
+                        for _mResult in attacker._mythicDispatch('onAttack', hit.damage, hit.primary, targetUnit, self, ability, isCrit):
                             if isinstance(_mResult, dict):
-                                finalDamage = _mResult.get('damageDealt', finalDamage)
-                                damageType = _mResult.get('damageType', damageType)
+                                hit.damage = _mResult.get('damageDealt', hit.damage)
+                                hit.retype(_mResult.get('damageType', hit.primary))
+                        damageType = hit.primary
                         mechanics.extend(attacker._pendingEffects)
                         attacker._pendingEffects = []
 
                         armourIgnorePercent = attacker.getArmourIgnorePercent()
 
-                        preMitigationDamage = finalDamage
+                        preMitigationDamage = hit.total
 
-                        finalDamage, armourDamagePrevented, esDamagePrevented, evaded, blocked = self.applyDamageWithDefenses(t, finalDamage, damageType, targetUnit, armourIgnorePercent)
+                        self.applyDefenses(hit, targetUnit, armourIgnorePercent)
+                        evaded = hit.evaded and hit.total <= 0 # a part that no defence can touch still gets through
+                        blocked = hit.blocked and hit.total <= 0
+                        armourDamagePrevented, esDamagePrevented = hit.armourPrevented, hit.shieldPrevented
                         if armourDamagePrevented > 0:
                             attacker._logDamage("Armour Mitigation", flat=-armourDamagePrevented)
                         if esDamagePrevented > 0:
                             attacker._logDamage(f"{t._name}'s Energy Shield", flat=-esDamagePrevented)
-                        finalDamage, damageType = t.onHit(finalDamage, damageType, isCrit, attacker, self)
-                        for _mResult in t._mythicDispatch('onHit', finalDamage, damageType, isCrit, attacker, self):
+                        t.onHit(hit, isCrit, attacker, self)
+                        for _mResult in t._mythicDispatch('onHit', hit.damage, hit.primary, isCrit, attacker, self):
                             if isinstance(_mResult, dict):
-                                finalDamage = _mResult.get('damageTaken', finalDamage)
-                                damageType = _mResult.get('damageType', damageType)
+                                hit.damage = _mResult.get('damageTaken', hit.damage)
+                                hit.retype(_mResult.get('damageType', hit.primary))
+                        damageType = hit.primary
 
-                        finalDamage = attacker.onDealDamage(t, targetUnit, finalDamage, damageType, evaded or blocked, armourDamagePrevented, esDamagePrevented, self)
-                        for _mResult in attacker._mythicDispatch('onDealDamage', t, targetUnit, finalDamage, damageType, evaded or blocked, armourDamagePrevented, esDamagePrevented, self):
-                            finalDamage = _mResult
+                        attacker.onDealDamage(hit, t, targetUnit, evaded or blocked, armourDamagePrevented, esDamagePrevented, self)
+                        for _mResult in attacker._mythicDispatch('onDealDamage', t, targetUnit, hit.damage, hit.primary, evaded or blocked, armourDamagePrevented, esDamagePrevented, self):
+                            hit.damage = _mResult
 
-                        finalDamage = t.onAfterMitigation(attacker, finalDamage, damageType, evaded or blocked, armourDamagePrevented, esDamagePrevented, preMitigationDamage, self)
-                        for _mResult in t._mythicDispatch('onAfterMitigation', attacker, finalDamage, damageType, evaded or blocked, armourDamagePrevented, esDamagePrevented, preMitigationDamage, self):
-                            finalDamage = _mResult
+                        t.onAfterMitigation(hit, attacker, evaded or blocked, armourDamagePrevented, esDamagePrevented, preMitigationDamage, self)
+                        for _mResult in t._mythicDispatch('onAfterMitigation', attacker, hit.damage, hit.primary, evaded or blocked, armourDamagePrevented, esDamagePrevented, preMitigationDamage, self):
+                            hit.damage = _mResult
+                        finalDamage = hit.total
 
                         if attacker._stats['Bonuses']['lifesteal'] > 0:
-                            heal = int(finalDamage * (attacker._stats['Bonuses']['lifesteal'] / 100))
+                            heal = finalDamage * (attacker._stats['Bonuses']['lifesteal'] / 100) # Entity.heal rounds it
                             attacker.heal(heal, reason=f"{attacker._stats['Bonuses']['lifesteal']:.0f}% Lifesteal")
 
                         damageReductionValue = 0
                         if evaded:
-                            console.print(f'[evasion bold]{t._name} evaded the attack![/evasion bold]')
-                            t.onEvade(self)
-                            t._mythicDispatch('onEvade', self)
+                            bus.emit(Narration(f'[evasion bold]{t._name} evaded the attack![/evasion bold]')) # onEvade already ran when the roll succeeded, in applyDefenses
                         elif blocked:
-                            console.print(f'[cyan bold]{t._name} blocked the attack![/cyan bold]')
-                            t.onBlock(self)
-                            t._mythicDispatch('onBlock', self)
+                            bus.emit(Narration(f'[cyan bold]{t._name} blocked the attack![/cyan bold]')) # onBlock already ran when the roll succeeded, in applyDefenses
+                            bus.emit(AttackBlocked(t, attacker, tuple(mechanics)))
                         else:
                             if attacker._damageLog:
-                                for line in formatDamageBreakdown(baseDamageForBreakdown, attacker._damageLog, finalDamage, damageType):
-                                    console.print(line)
-                            damageReductionValue = t.damage(finalDamage, damageType, targetUnit, attacker=attacker)
-                            t.onDamaged(attacker, damageReductionValue, armourDamagePrevented, self)
+                                for line in formatDamageBreakdown(baseDamageForBreakdown, attacker._damageLog, finalDamage, hit.primary):
+                                    bus.emit(Narration(line))
+                            if not hit.isSingleType:
+                                bus.emit(Narration(f"  [dim]Damage dealt as: {hit.describe()}[/dim]"))
+                            damageReductionValue = t.takeHit(hit, targetUnit)
+                            t.onDamaged(hit, attacker, damageReductionValue, self)
                             t._mythicDispatch('onDamaged', attacker, damageReductionValue, armourDamagePrevented, self)
+                            bus.emit(HitTaken(t, attacker, finalDamage))
 
                             thorns = t._stats['Bonuses']['thorns']
                             if thorns > 0:
-                                console.print(f"- {attacker._name} takes {thorns} Thorns Damage!")
-                            attacker.damage(thorns, 'physical')
+                                bus.emit(Narration(f"- {attacker._name} takes {thorns} Thorns Damage!"))
+                            attacker.takeHit(Hit.single(thorns, 'physical', attacker=t, target=attacker, tags={'thorns'}))
 
-                            attacker.onAfterAttack(t, targetUnit, finalDamage, self)
+                            attacker.onAfterAttack(hit, t, targetUnit, self)
                             attacker._mythicDispatch('onAfterAttack', t, targetUnit, finalDamage, self)
 
                         if not evaded and not blocked:
@@ -660,6 +691,7 @@ class CombatManager:
                                     mechanic = t.onStatusApplied(mechanic, attacker)
                                     for _mResult in t._mythicDispatch('onStatusApplied', mechanic, attacker):
                                         mechanic = _mResult
+                                    mechanic = reflectDebuff(t, attacker, mechanic)
                                     if mechanic:
                                         self.addStatusEffect(t, mechanic, attacker)
                                         if mechanic.effectType == 'cc':
@@ -667,13 +699,15 @@ class CombatManager:
                                             t._mythicDispatch('onCC', attacker, self)
                             death = self.checkDead(t)
                             if death:
-                                killData = {'damage': finalDamage, 'damageType': damageType, 'mechanics': mechanics, 'ability': ability}
+                                killData = {'damage': finalDamage, 'damageType': hit.primary, 'mechanics': mechanics, 'ability': ability, 'hit': hit}
                                 attacker.onKill(t, killData, self)
                                 attacker._mythicDispatch('onKill', t, killData, self)
+                                bus.emit(UnitKilled(attacker, t))
                             else:
                                 if attacker.onExecuteCheck(t, self):
-                                    t.damage(t._health, 'true', targetUnit, attacker=attacker)
-                                    self.checkDead(t)
+                                    t.takeHit(Hit.single(t._health, 'true', attacker=attacker, target=t, tags={'execute'}), targetUnit)
+                                    if self.checkDead(t):
+                                        bus.emit(UnitKilled(attacker, t))
                                 attacker._mythicDispatch('onExecuteCheck', t, self)
 
             return True
@@ -681,7 +715,7 @@ class CombatManager:
     @property
     def allAlive(self) -> List[Entity]:
         """returns all living enemies"""
-        return [u.entity for u in self.getUnitsInTeam('enemy')]
+        return self.getEntitiesInTeam('enemy')
 
     def resolveSkeletonAttack(self, wretch: Entity):
         """Necromancer: has the current skeleton ally attack alongside the player's turn"""
@@ -694,8 +728,8 @@ class CombatManager:
             return
 
         target = random.choice(targets)
-        console.print(f"\n[dark_red]{skeleton._name}[/dark_red] attacks {target._name}!")
-        target.damage(skeleton._damage, skeleton._damageType)
+        bus.emit(Narration(f"\n[dark_red]{skeleton._name}[/dark_red] attacks {target._name}!"))
+        target.takeHit(Hit.single(skeleton._damage, skeleton._damageType, attacker=skeleton, target=target, tags={'skeleton'}))
         self.checkDead(target)
 
     def enemyTurn(self, enemy: Enemy, targets: List[Entity]):

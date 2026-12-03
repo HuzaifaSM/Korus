@@ -22,12 +22,8 @@ class BaseRarityRune(CraftingItem):
         rune.toRarity = data.get('toRarity', None)
         return rune
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
         
         if self.minItemLevel is not None:
             if item.level < self.minItemLevel:
@@ -143,19 +139,10 @@ class AscendantRarityRune(BaseRarityRune):
     description = 'Upgrades a level 60+ Legendary item into either a Mythic or Blank rarity item. 70% Chance for Mythic, 30% Chance for Blank. If mythic, it will be given a Mythic Affix. If Blank, the item will become undiscovered.'
     fromRarity = ItemRarity.LEGENDARY
     successEntropy = 0.0
+    minItemLevel = 60
     dropWeight = 2
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message="Item cannot be modified"
-            )
-        if item.level < self.minItemLevel:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message="Item level too low"
-            )
+    def craft(self, item, player=None) -> CraftResult:
         if item.rarity != self.fromRarity:
             return CraftResult(
                 outcome=CraftOutcome.NO_EFFECT,
@@ -165,7 +152,7 @@ class AscendantRarityRune(BaseRarityRune):
         if random.random() >= MYTHIC_BLANK_SPLIT:
             self.toRarity = ItemRarity.MYTHIC
             self.successEntropy = -0.1
-            result = super().apply(item)
+            result = super().craft(item)
             if result.outcome == CraftOutcome.SUCCESS:
                 bucket = 'shield' if item.slot == 'offhand' else (f'sigil_{item.sigilType}' if item.slot == 'sigil' else item.slot)
                 item.mythicAffix = rollMythicAffix(bucket, item.level, item.rarity)
@@ -201,12 +188,8 @@ class ChaosRarityRune(BaseRarityRune):
     successEntropy = 0.25
     dropWeight = 80
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
 
         if item.level < self.minItemLevel:
             return CraftResult(
@@ -225,7 +208,7 @@ class ChaosRarityRune(BaseRarityRune):
 
         self.toRarity = random.choices(rarities, weights=weights)[0]
 
-        return super().apply(item)
+        return super().craft(item)
 
 RARITY_RUNES: Dict[str, BaseRarityRune] = {
     'common': CommonRarityRune(),

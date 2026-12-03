@@ -1,10 +1,9 @@
 import json
-from os.path import exists
+from os import makedirs
+from os.path import exists, dirname
+from .paths import rootPath
 
-if exists('Korus'):
-    SETTINGS_PATH = "Korus/settings/settings.json"
-else:
-    SETTINGS_PATH = "settings.json"
+SETTINGS_PATH = rootPath("settings", "settings.json")
 
 def loadSettings() -> dict:
     if not exists(SETTINGS_PATH):
@@ -16,6 +15,7 @@ def loadSettings() -> dict:
         return {}
 
 def saveSettings(settings: dict):
+    makedirs(dirname(SETTINGS_PATH), exist_ok=True)
     with open(SETTINGS_PATH, 'w') as f:
         json.dump(settings, f, indent=4)
 

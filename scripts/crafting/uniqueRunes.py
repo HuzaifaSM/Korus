@@ -1,6 +1,7 @@
 from .base import CraftingItem, CraftOutcome, CraftResult
 from ..items.affixes import rollAffix, Affix, resolveAffixPoolKey
 from ..items.items import ItemRarity
+from ..paths import rootPath
 import random
 import json
 from typing import Dict
@@ -13,12 +14,8 @@ class ImmutableRune(CraftingItem):
     successEntropy = 0.4
     dropWeight = 15
 
-    def apply(self, item, player=None):
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None):
 
         if item.level < self.minItemLevel:
             return CraftResult(
@@ -61,12 +58,8 @@ class PreservationRune(CraftingItem):
     successEntropy = 0.15
     dropWeight = 65
 
-    def apply(self, item, player=None):
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None):
         
         if item.entropyPreserved:
             return CraftResult(
@@ -103,27 +96,14 @@ class EchoingRune(CraftingItem):
     successEntropy = 0.15
     dropWeight = 50
 
-    def getRandomEmptySlot(self, item):
-        emptyPrefixes = [s for s in item.prefixSlots if s.isEmpty]
-        emptySuffixes = [s for s in item.suffixSlots if s.isEmpty]
-        allEmpty = emptyPrefixes + emptySuffixes
-        if not allEmpty:
-            return None
-        
-        return random.choice(allEmpty)
-    
     def getCopiedValue(self, item):
         values = []
         for a in item.stats:
             values.append(a.value)
         return random.choice(values)
 
-    def apply(self, item, player=None):
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None):
         if item.level < self.minItemLevel:
             return CraftResult(
                 outcome=CraftOutcome.NO_EFFECT,
@@ -194,23 +174,11 @@ class SoulboundRune(CraftingItem):
         self._loadSoulboundAffixes()
 
     def _loadSoulboundAffixes(self):
-        with open('scripts/crafting/data/soulboundAffixes.json', 'r') as f:
+        with open(rootPath('scripts', 'crafting', 'data', 'soulboundAffixes.json'), 'r') as f:
             self.soulboundData = json.load(f)
 
-    def getRandomEmptySlot(self, item):
-        emptyPrefixes = [s for s in item.prefixSlots if s.isEmpty]
-        emptySuffixes = [s for s in item.suffixSlots if s.isEmpty]
-        allEmpty = emptyPrefixes + emptySuffixes
-        if not allEmpty:
-            return None
-        return random.choice(allEmpty)
-
-    def apply(self, item, player=None):
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None):
         if item.level < self.minItemLevel:
             return CraftResult(
                 outcome=CraftOutcome.NO_EFFECT,
@@ -319,12 +287,8 @@ class ParallelRune(CraftingItem):
     successEntropy = 0
     dropWeight = 1
 
-    def apply(self, item, player):
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message="Item cannot be modified"
-            )
+    checksItemLevel = False
+    def craft(self, item, player):
 
         item.parallel = True
         copy = deepcopy(item)
@@ -371,12 +335,8 @@ class ForesightRune(CraftingItem):
     successEntropy = 0.0
     dropWeight = 1
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message="Item cannot be modified"
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
         if item.level < self.minItemLevel:
             return CraftResult(
                 outcome=CraftOutcome.NO_EFFECT,

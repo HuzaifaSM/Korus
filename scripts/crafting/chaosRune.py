@@ -3,6 +3,7 @@ from ..items.affixes import rollAffix, resolveAffixPoolKey
 from ..items.mythicAffixes import rollMythicAffix
 import random
 from typing import Dict
+from ..stats import STATS
 
 class BaseChaosRune(CraftingItem):
     affixesToRemove: int = 1
@@ -25,25 +26,12 @@ class BaseChaosRune(CraftingItem):
         return rune
 
     def getFilledSlots(self, item):
-        slots = [s for s in item.prefixSlots + item.suffixSlots if not s.isEmpty and not s.locked]
-        return slots
+        return item.filledSlots(unlocked=True)
     
     def getEmptySlots(self, item):
-        return [s for s in item.prefixSlots + item.suffixSlots if s.isEmpty]
+        return item.emptySlots()
     
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
-        
-        if self.minItemLevel is not None:
-            if item.level < self.minItemLevel:
-                return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item level is too low'
-            )
+    def craft(self, item, player=None) -> CraftResult:
             
         filledSlots = self.getFilledSlots(item)
         if not filledSlots:
@@ -93,11 +81,7 @@ class BaseChaosRune(CraftingItem):
                 continue
 
             slot.affix = affix
-            if affix.stat == 'durability':
-                if affix.isFlat:
-                    item.durability += affix.value
-                else:
-                    item.durability = int(item.durability * (1 + (affix.value / 100)))
+            STATS.affixAdded(item, affix)
             added += 1
             addedData[slot] = affix
 
@@ -244,12 +228,8 @@ class MythicChaosRune(BaseChaosRune):
     successEntropy = 0.25
     dropWeight = 18
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
         if item.level < self.minItemLevel:
             return CraftResult(
                 outcome=CraftOutcome.NO_EFFECT,

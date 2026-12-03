@@ -1,10 +1,10 @@
 import json
 import random
-from os.path import exists
 from typing import Any, Dict, List, Optional
+from ..paths import rootPath
 
 def _mythicAffixDataPath() -> str:
-    return 'Korus/scripts/items/data/mythicAffixes.json' if exists('Korus') else 'scripts/items/data/mythicAffixes.json'
+    return rootPath('scripts', 'items', 'data', 'mythicAffixes.json')
 
 def _loadMythicAffixData() -> Dict[str, Dict]:
     with open(_mythicAffixDataPath(), 'r', encoding='utf-8') as f:

@@ -3,6 +3,7 @@ Crafting Sandbox - Test your crafting runes!
 """
 from scripts.items.items import ItemRarity
 from scripts.items.equipment import Equipment
+from scripts.items.equipmentFactory import EquipmentFactory
 from scripts.crafting.chaosRune import CHAOS_RUNES
 from scripts.crafting.erasingRune import ERASING_RUNES
 from scripts.crafting.growthRune import GROWTH_RUNES
@@ -15,9 +16,17 @@ from scripts.crafting.revealingRune import REVEALING_RUNES
 from scripts.crafting.manipulationRune import MANIPULATION_RUNES
 from scripts.crafting.base import CraftOutcome, CraftResult
 from scripts.styles import console, pause, printError
-from scripts.korusFeedClient import reportItem
+from scripts.korusFeedClient import listenForFeedEvents
+from scripts.events.bus import bus
+from scripts.events.worldEvents import ItemChanged
+from scripts.presenters import installDefaultPresenters
+from scripts.items.marketEffects import installMarketEffects
 from rich.prompt import Prompt, IntPrompt
 from copy import deepcopy
+
+installDefaultPresenters()
+installMarketEffects()
+listenForFeedEvents()
 
 # mirrors Forge._IGNORES_FORESIGHT - runes whose effect isn't captured by a prefix/suffix
 # slot snapshot (mastery/rarity/base type/etc change something Foresight can't preview-and-restore)
@@ -51,7 +60,7 @@ def createTestItem():
         return False
 
     # Generate item
-    item = Equipment._generateEquipmentPiece(level, slot, rarity, playerName='Sandbox')
+    item = EquipmentFactory.create(level, slot, rarity, playerName='Sandbox')
 
     console.print("\n[green bold]✓ Item created![/green bold]")
     console.print(item)
@@ -155,7 +164,7 @@ def craftingSandbox():
                 console.print(f"[yellow]{rune.name} ignores Foresight! This will not consume foresight.[/yellow]")
                 if Prompt.ask("Apply anyway?", choices=['y', 'n']) == 'y':
                     result = rune.apply(item)
-                    reportItem(item, 'Sandbox', f'Applied {rune.name}:\n{result.message}')
+                    bus.emit(ItemChanged(item, 'Sandbox', f'Applied {rune.name}:\n{result.message}'))
                 else:
                     continue
 
@@ -176,7 +185,7 @@ def craftingSandbox():
                     item._generateName()
                     realEntropy = round(rune.successEntropy * 1.3, 3)
                     item.addEntropy(realEntropy)
-                    reportItem(item, 'Sandbox', f'Applied {rune.name} and consumed Foresight')
+                    bus.emit(ItemChanged(item, 'Sandbox', f'Applied {rune.name} and consumed Foresight'))
                     result = CraftResult(
                         outcome=CraftOutcome.SUCCESS,
                         message=foreseenMessage,
@@ -195,7 +204,7 @@ def craftingSandbox():
                     for i in range(len(item.suffixSlots)):
                         changes['suffixes'].append({'slot': i, 'affix': fakeItem.suffixSlots[i].affix})
                     item.foresightResults[rune.name] = changes
-                    reportItem(fakeItem, 'Sandbox', f'Foresight Rune saw the results of {rune.name}. Results:\n{result.message}')
+                    bus.emit(ItemChanged(fakeItem, 'Sandbox', f'Foresight Rune saw the results of {rune.name}. Results:\n{result.message}'))
                 else:
                     printError(f"Attempted to apply {rune.name} to {item.name} but failed:\n{result.message}")
                 console.print(f"\n{result.message}\n")
@@ -206,7 +215,7 @@ def craftingSandbox():
                 continue
         else:
             result = rune.apply(item)
-            reportItem(item, 'Sandbox', f'Applied {rune.name}:\n{result.message}')
+            bus.emit(ItemChanged(item, 'Sandbox', f'Applied {rune.name}:\n{result.message}'))
 
         if result.outcome == CraftOutcome.NO_EFFECT:
             console.print("[red]✗ Rune had no effect![/red]")

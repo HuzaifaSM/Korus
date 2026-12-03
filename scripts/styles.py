@@ -9,6 +9,10 @@ from rich.text import Text
 from rich.align import Align
 from rich import box
 from typing import List, Dict, Optional, Callable, Iterable
+from .mathUtils import roundHalfUp
+from .events.bus import bus
+from .events.events import Narration
+from .input.inputProvider import getInput, ask
 
 # custom theme for game
 KORUS_THEME = Theme({
@@ -404,7 +408,7 @@ def printSeparator(char: str = "=", length: int = 50):
     console.print(char * length, style="dim")
 
 def pause():
-    console.input("\n[dim]Press Enter to continue...[/dim]")
+    getInput().pause()
 
 def clearScreen():
     console.clear()
@@ -454,7 +458,7 @@ def selectFromNumberedList(items: List, promptText: str, render: Optional[Callab
         else:
             console.print(f"[cyan]{i}.[/cyan] {item}")
 
-    choice = console.input(f"\n[cyan]{promptText}[/cyan]\n> ").strip()
+    choice = ask(f"\n[cyan]{promptText}[/cyan]\n> ").strip()
     if choice == '0':
         return None
     try:
@@ -487,14 +491,14 @@ def formatDamageValue(damage: int) -> str:
 
 def formatDamageBreakdown(baseDamage: int, log: List, finalDamage: int, damageType: str) -> List[str]:
     dmgTypeFormatted = f"[{damageType}]{damageType.title()}[/{damageType}]"
-    lines = [f"[damage]Dealt {baseDamage} {dmgTypeFormatted} Damage.[/damage]"]
+    lines = [f"[damage]Dealt {roundHalfUp(baseDamage)} {dmgTypeFormatted} Damage.[/damage]"] # damage is a decimal until it is dealt, so round it for display
     for reason, flat, percent in log:
         if percent:
             verb = "Increased" if percent > 0 else "Reduced"
             lines.append(f"  [dim]- {abs(percent) * 100:.0f}% {verb} Damage from {reason}[/dim]")
-        if flat:
+        if flat and roundHalfUp(abs(flat)) > 0:
             sign = "+" if flat > 0 else "-"
-            lines.append(f"  [dim]- {sign}{abs(flat)} Damage from {reason}[/dim]")
+            lines.append(f"  [dim]- {sign}{roundHalfUp(abs(flat))} Damage from {reason}[/dim]")
     return lines
 
 def formatEffectsSummary(effects: Dict) -> str:
@@ -778,16 +782,16 @@ def displayVictory():
     console.print(panel)
 
 def printInfo(message: str):
-    console.print(f"[info]{message}[/info]")
+    bus.emit(Narration(f"[info]{message}[/info]"))
 
 def printSuccess(message: str):
-    console.print(f"[success]{message}[/success]")
+    bus.emit(Narration(f"[success]{message}[/success]"))
 
 def printWarning(message: str):
-    console.print(f"[warning]{message}[/warning]")
+    bus.emit(Narration(f"[warning]{message}[/warning]"))
 
 def printError(message: str):
-    console.print(f"[error]{message}[/error]")
+    bus.emit(Narration(f"[error]{message}[/error]"))
 
 def displayResourceCost(required: dict, current: dict) -> Table:
     table = Table(box=box.SIMPLE, show_header=False)

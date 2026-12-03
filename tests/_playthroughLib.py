@@ -11,7 +11,7 @@ from scripts.enemies.enemy import createEnemy
 from scripts.player import deserialisePlayer
 from scripts.player_classes.classes import CLASSES
 
-IMMORTAL_HEALTH = 10_000_000_000
+IMMORTAL_HEALTH = 10_000_000
 BASE_TARGET_LEVEL = 20
 ASCENDANCY_TARGET_LEVEL = 30
 MAX_TURNS_PER_FIGHT = 200

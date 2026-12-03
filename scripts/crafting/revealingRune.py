@@ -3,6 +3,9 @@ from scripts.items.affixes import rollAffix, Affix, resolveAffixPoolKey
 import random
 from typing import Dict
 from scripts.styles import console
+from scripts.events.bus import bus
+from scripts.events.events import Narration
+from scripts.input.inputProvider import ask
 
 class BaseRevealingRune(CraftingItem):
     numChoices: int = 3
@@ -17,14 +20,6 @@ class BaseRevealingRune(CraftingItem):
         rune = super().deserialise(data)
         rune.numChoices = data.get('numChoices', 3)
         return rune
-
-    def getRandomEmptySlot(self, item):
-        emptyPrefixes = [s for s in item.prefixSlots if s.isEmpty]
-        emptySuffixes = [s for s in item.suffixSlots if s.isEmpty]
-        allEmpty = emptyPrefixes + emptySuffixes
-        if not allEmpty:
-            return None
-        return random.choice(allEmpty)
 
     def rollAffixOptions(self, item, slot, numOptions: int):
         options = []
@@ -65,29 +60,25 @@ class BaseRevealingRune(CraftingItem):
         return options
 
     def presentChoices(self, options):
-        console.print('\n[cyan bold]=== Choose an Affix ===[/cyan bold]\n')
+        bus.emit(Narration('\n[cyan bold]=== Choose an Affix ===[/cyan bold]\n'))
 
         for i, affix in enumerate(options, 1):
-            console.print(f'  [cyan]{i}.[/cyan] {affix}')
-            console.print(f'    [dim]Tier {affix.tier} | Level {affix.levelReq} | Range: {affix.minVal} - {affix.maxVal}[/dim]\n')
+            bus.emit(Narration(f'  [cyan]{i}.[/cyan] {affix}'))
+            bus.emit(Narration(f'    [dim]Tier {affix.tier} | Level {affix.levelReq} | Range: {affix.minVal} - {affix.maxVal}[/dim]\n'))
 
         while True:
-            choice = console.input(f'[cyan]Choose Affix (1-{len(options)}):\n>[/cyan] ').strip()
+            choice = ask(f'[cyan]Choose Affix (1-{len(options)}):\n>[/cyan] ').strip()
             try:
                 index = int(choice) - 1
                 if 0 <= index < len(options):
                     return options[index]
                 else:
-                    console.print('[red]Invalid Input[/red]')
+                    bus.emit(Narration('[red]Invalid Input[/red]'))
             except ValueError:
-                console.print('[red]Invalid Input[/red]')
+                bus.emit(Narration('[red]Invalid Input[/red]'))
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
         
         if self.minItemLevel is not None and item.level < self.minItemLevel:
             return CraftResult(

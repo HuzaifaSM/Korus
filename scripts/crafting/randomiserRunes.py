@@ -15,12 +15,8 @@ class BaseRandomiserRune(CraftingItem):
             valid.append(slot.affix)
         return valid
     
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
         if self.minItemLevel is not None and item.level < self.minItemLevel:
             return CraftResult(
                 outcome=CraftOutcome.NO_EFFECT,
@@ -312,11 +308,12 @@ class BaseTypeRandomiserRune(BaseRandomiserRune):
 
     def apply(self, item, player=None):
         from scripts.items.equipment import Equipment
+        from scripts.items.equipmentFactory import EquipmentFactory
         output = super().apply(item, player=None)
         if output.outcome != CraftOutcome.SUCCESS:
             return output
 
-        if not Equipment._rerollBaseType(item):
+        if not EquipmentFactory.rerollBaseType(item):
             return CraftResult(
                 CraftOutcome.NO_EFFECT,
                 message='Item has no other base type to randomise into'
@@ -339,12 +336,8 @@ class MasteryRandomiserRune(CraftingItem):
     minItemLevel = 20
     dropWeight = 100
 
-    def apply(self, item, player=None):
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None):
         if item.level < self.minItemLevel:
             return CraftResult(
                 outcome=CraftOutcome.NO_EFFECT,

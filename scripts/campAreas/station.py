@@ -1,6 +1,9 @@
 from typing import Dict
 from scripts.styles import console, printWarning, pause, displayResourceCost, printError, printSuccess
 from scripts.player_classes.base import Player
+from scripts.events.bus import bus
+from scripts.events.worldEvents import StationUpgraded
+from scripts.input.inputProvider import ask
 
 class Station:
     maxLevel: int = 5
@@ -59,7 +62,7 @@ class Station:
         description = required.get('description', '')
         console.print(description)
 
-        confirm = console.input("\n[bold]Proceed with upgrade? (y/n): [/bold]").strip().lower()
+        confirm = ask("\n[bold]Proceed with upgrade? (y/n): [/bold]").strip().lower()
         if confirm != 'y':
             return False
         
@@ -80,9 +83,7 @@ class Station:
 
         self.level += 1
         self.resourcesNeeded = self._getUpgradeRequirements()[self.level + 1] if self._isLevelImplemented(self.level + 1) else {}
-        questBoard = getattr(self.player, '_questBoard', None)
-        if questBoard is not None:
-            questBoard.notifyEvent('station_upgraded', station=self.name, level=self.level)
+        bus.emit(StationUpgraded(self.player, self.name, self.level))
         printSuccess(f"\n{self.name} has been upgraded to level {self.level}!")
         pause()
         return True

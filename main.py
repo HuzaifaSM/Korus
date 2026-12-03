@@ -19,7 +19,13 @@ from scripts.difficulty import Difficulty, setActiveDifficulty
 from scripts.help import Help
 from scripts.items.equipment import peekNextEquipmentId, setNextEquipmentId
 from scripts.dungeons.dungeonRun import DungeonRun
-from scripts.korusFeedClient import ensureServerRunning, isServerRunning
+from scripts.korusFeedClient import ensureServerRunning, isServerRunning, listenForFeedEvents
+from scripts.paths import rootPath
+from scripts.presenters import installDefaultPresenters
+from scripts.items.marketEffects import installMarketEffects
+from scripts.events.bus import bus
+from scripts.events.events import Narration
+from scripts.events.worldEvents import BattleWon, EnemyKilled
 
 from scripts.styles import (
     console, printHeader, printSeparator, pause, clearScreen,
@@ -28,6 +34,7 @@ from scripts.styles import (
     createAbilityTables, createCombatStatusTable, createEnemyPreview,
     ReturnToMainMenu, GoToSaveMenu, checkGlobalCommand
 )
+from scripts.input.inputProvider import ask
 
 AREA_LEVEL_SCALING_START_LEVEL = 50 # area level free-climbs on battles won only once the player reaches this level
 AREA_LEVEL_LEVEL_STEP = 5 # below that level, area level instead rises by 1 every this many player levels
@@ -98,7 +105,7 @@ class Game:
             console.print("[dim]S.[/dim] [yellow]Browse Stranded Saves[/yellow] [dim](saves whose accounts were deleted)[/dim]")
             console.print("[dim]0.[/dim] [red]Exit[/red]")
 
-            choice = console.input("\n[cyan]>[cyan] ").strip().lower()
+            choice = ask("\n[cyan]>[cyan] ").strip().lower()
 
             if choice == '0':
                 return False
@@ -143,7 +150,7 @@ class Game:
     def _createAccountFlow(self) -> bool:
         clearScreen()
         printHeader("Create New Account")
-        name = console.input("[cyan]Account name (blank to cancel):\n>[cyan] ").strip()
+        name = ask("[cyan]Account name (blank to cancel):\n>[cyan] ").strip()
         if not name:
             return False
         account = createAccount(name)
@@ -157,7 +164,7 @@ class Game:
         printHeader("Delete an Account")
         for i, (accountId, name) in enumerate(accounts, 1):
             console.print(f"[dim]{i}.[/dim] {name}")
-        choice = console.input("\n[cyan]Select an Account to delete (0 to cancel):\n>[/cyan] ").strip()
+        choice = ask("\n[cyan]Select an Account to delete (0 to cancel):\n>[/cyan] ").strip()
 
         try:
             index = int(choice) - 1
@@ -175,7 +182,7 @@ class Game:
 
         accountId, name = accounts[index]
         printWarning(f"\nDelete account '{name}'? All saves linked to this account will also be deleted. (y/n)")
-        confirm = console.input("[cyan]> [/cyan]").strip().lower()
+        confirm = ask("[cyan]> [/cyan]").strip().lower()
 
         if confirm != 'y':
             return
@@ -226,7 +233,7 @@ class Game:
             if isServerRunning():
                 console.print("[dim green]Korus Feed Server Running. Link: http://localhost:8080 [/dim green]")
 
-            choice = console.input("[cyan]Choose an option:\n> [/cyan]").strip()
+            choice = ask("[cyan]Choose an option:\n> [/cyan]").strip()
 
             if choice == 'skip':
                 self.difficulty = Difficulty.NORMAL
@@ -272,7 +279,7 @@ class Game:
         clearScreen()
         printHeader("Load Game")
 
-        if not checkForSaves():
+        if not checkForSaves(self.accountId):
             printWarning("No files found!")
             pause()
             return False
@@ -287,7 +294,7 @@ class Game:
             
             console.print("[dim]0.[/dim] [red]Cancel[/red]\n")
 
-            saveNum = console.input("[cyan]Enter save number to load:\n> [/cyan]").strip()
+            saveNum = ask("[cyan]Enter save number to load:\n> [/cyan]").strip()
 
             if saveNum == '0':
                 return False
@@ -319,7 +326,7 @@ class Game:
         printHeader("New Game")
 
         console.print("\n[cyan]What are you called?[/cyan]")
-        name = console.input("[bold cyan]>[/bold cyan] ").strip()
+        name = ask("[bold cyan]>[/bold cyan] ").strip()
         if not name:
             name = "The Hero"
 
@@ -346,7 +353,7 @@ class Game:
                 console.print(f"[dim]{i}.[/dim] {diff.getDisplayName()}")
                 console.print(f"    [dim]{diff.getDescription()}[/dim]\n")
 
-            choice = console.input(f"[cyan]Choose a difficulty (1-{len(Difficulty)}):\n> [/cyan]")
+            choice = ask(f"[cyan]Choose a difficulty (1-{len(Difficulty)}):\n> [/cyan]")
             try:
                 index = int(choice) - 1
                 if 0 <= index < len(Difficulty):
@@ -357,11 +364,11 @@ class Game:
                     console.print("[dim]In Hardcore Mode, your save file will be permanently deleted if you die.[/dim]")
                     console.print("[bold warning]This cannot be changed once the game starts.[/bold warning]")
                     
-                    hardcore = console.input("\n[warning]Enable Hardcore Mode? (y/N):[/warning]\n> ").strip().lower()
+                    hardcore = ask("\n[warning]Enable Hardcore Mode? (y/N):[/warning]\n> ").strip().lower()
                     self.hardcoreMode = (hardcore == 'y')
 
                     if self.hardcoreMode:
-                        confirm = console.input("\n[bold red]Are you sure? Your save will be deleted on death. (y/N):[/bold red]\n> ").strip().lower()
+                        confirm = ask("\n[bold red]Are you sure? Your save will be deleted on death. (y/N):[/bold red]\n> ").strip().lower()
                         if confirm != 'y':
                             self.hardcoreMode = False
                             console.print("[info]Hardcore mode disabled.[/info]")
@@ -389,7 +396,7 @@ class Game:
         
         console.print("[dim]0.[/dim] [red]Cancel[/red]\n")
         
-        choice = console.input(f"[cyan]Choose new difficulty (1-{len(Difficulty)}, 0 to cancel):\n> [/cyan]").strip()
+        choice = ask(f"[cyan]Choose new difficulty (1-{len(Difficulty)}, 0 to cancel):\n> [/cyan]").strip()
         
         try:
             if choice == '0':
@@ -402,7 +409,7 @@ class Game:
                 if newDifficulty == self.difficulty:
                     printInfo("Difficulty unchanged.")
                 else:
-                    confirm = console.input(f"\n[dark_red]Change difficulty to {newDifficulty.getDisplayName()}? (y/N):[/dark_red]\n> ").strip().lower()
+                    confirm = ask(f"\n[dark_red]Change difficulty to {newDifficulty.getDisplayName()}? (y/N):[/dark_red]\n> ").strip().lower()
                     if confirm == 'y':
                         self.difficulty = newDifficulty
                         printSuccess(f"Difficulty changed to {newDifficulty.getDisplayName()}!")
@@ -465,7 +472,7 @@ class Game:
             if self.camp.campfire.level > 0:
                 console.print(f"[dim]Heal[/dim] [red]Enter 'heal' to use Campfire heal[/red] [dim](Current Supplies: {self.camp.campfire.supplies})")
 
-            choice = console.input("\n[bold cyan]>[/bold cyan] ").strip()
+            choice = ask("\n[bold cyan]>[/bold cyan] ").strip()
 
             try:
                 checkGlobalCommand(choice)
@@ -561,7 +568,7 @@ class Game:
                 console.print(f"[dim]{i}.[/dim] [rarity]{dungeonMap.name}[/rarity] [dim]({dungeonMap.rarity.value.title()}, Tier {dungeonMap.tier}, Level {dungeonMap.level}, {dungeonMap.floorCount} Floors)[/dim]")
             console.print("[dim]0.[/dim] Return")
 
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
 
             try:
@@ -595,7 +602,7 @@ class Game:
             console.print("[dim]3.[/dim] [yellow]Equipment Management[/yellow]")
             console.print("[dim]4.[/dim] [magenta]View Abilities[/magenta]")
 
-            choice = console.input("[bold cyan]>[/bold cyan] ").strip()
+            choice = ask("[bold cyan]>[/bold cyan] ").strip()
             checkGlobalCommand(choice)
 
             try:
@@ -633,7 +640,7 @@ class Game:
             debugStr = "Enable" if not self.debugAllowed else "Disable"
             console.print(f"[dim]5.[/dim] [dim cyan]{debugStr} Debugging[/dim cyan]")
 
-            choice = console.input("[bold cyan]>[/bold cyan] ").strip()
+            choice = ask("[bold cyan]>[/bold cyan] ").strip()
             checkGlobalCommand(choice)
 
             try:
@@ -648,7 +655,7 @@ class Game:
                     case 3:
                         self.saveMenu()
                     case 4:
-                        name = console.input("[bold cyan]Enter your new name:\n>[/bold cyan] ")
+                        name = ask("[bold cyan]Enter your new name:\n>[/bold cyan] ")
                         if name != '' and name != ' ':
                             self.player._name = name
                             printSuccess(f"Your new player name is now {self.player._name}")
@@ -678,7 +685,7 @@ class Game:
             console.print("[dim]2.[/dim] [cyan]Load Game[/cyan]")
             console.print("[dim]3.[/dim] [orange1]Delete File[/orange1]")
             console.print("[dim]4.[/dim] [yellow]Undo Last Operation[/yellow]")
-            choice = console.input("\n[bold cyan]>[/bold cyan] ").strip()
+            choice = ask("\n[bold cyan]>[/bold cyan] ").strip()
             checkGlobalCommand(choice)
             try:
                 choice = int(choice)
@@ -687,7 +694,7 @@ class Game:
                         return
                     case 1:
                         displayExistingSaves(self.accountId)
-                        saveNum = console.input("[cyan]Input the save number you want to save to: (0 to cancel)\n[bold]>[/bold][/cyan] ").strip()
+                        saveNum = ask("[cyan]Input the save number you want to save to: (0 to cancel)\n[bold]>[/bold][/cyan] ").strip()
                         checkGlobalCommand(saveNum)
                         if saveNum == '0':
                             printWarning("Cancelled Save")
@@ -701,7 +708,7 @@ class Game:
                         break
                     case 2:
                         displayExistingSaves(self.accountId)
-                        saveNum = console.input("[cyan]Input the save number you want to load from: (0 to cancel)\n[bold]>[/bold][/cyan] ").strip()
+                        saveNum = ask("[cyan]Input the save number you want to load from: (0 to cancel)\n[bold]>[/bold][/cyan] ").strip()
                         checkGlobalCommand(saveNum)
                         if saveNum == '0':
                             printWarning("Cancelled Load")
@@ -720,7 +727,7 @@ class Game:
                         break
                     case 3:
                         displayExistingSaves(self.accountId)
-                        saveNum = console.input("[cyan]Input the save number you want to delete: (0 to cancel)\n[bold]>[/bold][/cyan] ").strip()
+                        saveNum = ask("[cyan]Input the save number you want to delete: (0 to cancel)\n[bold]>[/bold][/cyan] ").strip()
                         checkGlobalCommand(saveNum)
                         if saveNum == '0':
                             printWarning("Cancelled Save Deletion")
@@ -798,7 +805,7 @@ class Game:
         while wavesCompleted < numWaves and not fled:
             console.print(f"[dim]Wave:[/dim] {currentWave}/{numWaves}")
 
-            cont = console.input("[bold red]Continue to the next wave? (Y/N)[/bold red]\n[cyan]>[/cyan] ").lower().strip()
+            cont = ask("[bold red]Continue to the next wave? (Y/N)[/bold red]\n[cyan]>[/cyan] ").lower().strip()
 
             if cont == 'n':
                 fled = True
@@ -835,7 +842,7 @@ class Game:
                 console.print("[dim]2.[/dim] Fight waves of Enemies")
 
                 try:
-                    choice = int(console.input("[cyan]>[/cyan] "))
+                    choice = int(ask("[cyan]>[/cyan] "))
                     if choice == 0:
                         return
                     elif choice == 1:
@@ -954,7 +961,7 @@ class Game:
                 console.print()
 
             availableAbilities = list(abilities.items())
-            action = console.input("\n[cyan]Choose Action (number):[/cyan]\n> ").strip()
+            action = ask("\n[cyan]Choose Action (number):[/cyan]\n> ").strip()
 
             if action.lower() == 'd':
                 clearScreen()
@@ -974,7 +981,7 @@ class Game:
                 printHeader("Eat Food")
                 for i, food in enumerate(self.player._foodInventory, 1):
                     console.print(f"  [cyan]{i}.[/cyan] {food.describe()}")
-                choice = console.input("\n[cyan]Eat which food? (0 to cancel):\n> [/cyan]").strip()
+                choice = ask("\n[cyan]Eat which food? (0 to cancel):\n> [/cyan]").strip()
                 try:
                     index = int(choice) - 1
                 except ValueError:
@@ -1042,7 +1049,7 @@ class Game:
             return enemies[0]
 
         while True:
-            target = console.input("[cyan]Choose target (number):[/cyan]\n> ").strip()
+            target = ask("[cyan]Choose target (number):[/cyan]\n> ").strip()
             try:
                 index = int(target) - 1
                 if 0 <= index < len(enemies):
@@ -1090,19 +1097,16 @@ class Game:
         if self.camp.market.level >= 1:
             tradeVouchers = random.randint(0, 2 + (self.camp.market.level // 2))
 
-        questBoard = getattr(self.player, '_questBoard', None)
-        if questBoard is not None:
-            questBoard.notifyEvent('battle_won')
+        bus.emit(BattleWon(self.player))
         for enemy in enemies:
             totalXp += enemy.getExperienceReward()
             totalGold += enemy.getGoldReward()
 
-            if questBoard is not None:
-                questBoard.notifyEvent(
-                    'enemy_killed',
-                    rarity=enemy.rarity.value if getattr(enemy, 'rarity', None) else 'common',
-                    className=enemy.className.value if getattr(enemy, 'className', None) else None,
-                )
+            bus.emit(EnemyKilled(
+                self.player,
+                enemy.rarity.value if getattr(enemy, 'rarity', None) else 'common',
+                enemy.className.value if getattr(enemy, 'className', None) else None
+            ))
 
             resources, equipmentPool, runes = enemy.dropLoot()
 
@@ -1139,36 +1143,36 @@ class Game:
         if xpBonus > 0:
             bonusXp = round(totalXp * xpModifier)
             totalXp += bonusXp
-            console.print(f"[buff]XP Bonus: +{bonusXp} (+{xpBonus}%)[/buff]")
+            bus.emit(Narration(f"[buff]XP Bonus: +{bonusXp} (+{xpBonus}%)[/buff]"))
         if goldBonus > 0:
             bonusGold = round(totalGold * (goldBonus / 100))
             totalGold += bonusGold
-            console.print(f"[buff]Gold Bonus: +{bonusGold} (+{goldBonus}%)[/buff]")
+            bus.emit(Narration(f"[buff]Gold Bonus: +{bonusGold} (+{goldBonus}%)[/buff]"))
 
-        console.print("\n[gold1 bold]=== Rewards ===[/gold1 bold]")
+        bus.emit(Narration("\n[gold1 bold]=== Rewards ===[/gold1 bold]"))
         self.player.gainExperience(totalXp)
         self.player.gainGold(totalGold)
 
         if supplies > 0:
             self.camp.campfire.supplies += supplies
-            console.print(f"  [green]- Campfire Supplies: +{supplies}[/green]")
+            bus.emit(Narration(f"  [green]- Campfire Supplies: +{supplies}[/green]"))
         if blueprints > 0:
             self.camp.forge.blueprints += blueprints
-            console.print(f"  [cyan]- Blueprints: +{blueprints}[/cyan]")
+            bus.emit(Narration(f"  [cyan]- Blueprints: +{blueprints}[/cyan]"))
         if fuel > 0:
             self.camp.forge.fuel += fuel
-            console.print(f"  [yellow]- Forge Fuel: +{fuel}[/yellow]")
+            bus.emit(Narration(f"  [yellow]- Forge Fuel: +{fuel}[/yellow]"))
         if tradeVouchers > 0:
             self.camp.market.tradeVouchers += tradeVouchers
-            console.print(f"  [magenta]- Trade Vouchers: +{tradeVouchers}[/magenta]")
+            bus.emit(Narration(f"  [magenta]- Trade Vouchers: +{tradeVouchers}[/magenta]"))
 
         if allLoot:
-            console.print("\n[cyan bold]=== Resources Accquired ===[/cyan bold]")
+            bus.emit(Narration("\n[cyan bold]=== Resources Accquired ===[/cyan bold]"))
             for item, quantity in allLoot.items():
                 self.player.addItem(item, quantity)
 
         if allEquipment:
-            console.print("\n[cyan bold]=== Equipment Found ===[/cyan bold]")
+            bus.emit(Narration("\n[cyan bold]=== Equipment Found ===[/cyan bold]"))
             for equipment in allEquipment:
                 console.print(equipment)
 
@@ -1177,21 +1181,21 @@ class Game:
                 if not isSigil and equipment.slot in self.player._equipment:
                     current = self.player._equipment[equipment.slot]
                     if current:
-                        console.print(f"{equipment.compareTo(current)}")
+                        bus.emit(Narration(f"{equipment.compareTo(current)}"))
 
                 if isSigil or equipment.slot in self.player._equipment:
-                    console.print(f"[cyan]Equip {equipment.name}?[/cyan] | [green]Y to Equip[/green] | [red]N to place in Storage[/red] | [yellow]S to Quick Sell for[/yellow] {equipment.value} [yellow]Gold[/yellow] | [dim]Default = N[/dim]")
-                    choice = console.input("[cyan]>[/cyan] ").strip().lower()
+                    bus.emit(Narration(f"[cyan]Equip {equipment.name}?[/cyan] | [green]Y to Equip[/green] | [red]N to place in Storage[/red] | [yellow]S to Quick Sell for[/yellow] {equipment.value} [yellow]Gold[/yellow] | [dim]Default = N[/dim]"))
+                    choice = ask("[cyan]>[/cyan] ").strip().lower()
                     if choice == 'y':
                         slotKey = None
                         if isSigil:
                             unlockedSlots = SIGIL_SLOTS[:self.player.unlockedSigilSlots]
                             if len(unlockedSlots) > 1:
-                                console.print("\n    [dim]Currently equipped sigils:[/dim]")
+                                bus.emit(Narration("\n    [dim]Currently equipped sigils:[/dim]"))
                                 for i, s in enumerate(unlockedSlots, 1):
                                     current = self.player._equipment.get(s)
-                                    console.print(f"      {i}. {current.name if current else '[dim]empty[/dim]'}")
-                                slotChoice = console.input(f"    [cyan]Which sigil slot? (1-{len(unlockedSlots)}):[/cyan] [dim](default = first empty)[/dim]\n> ").strip()
+                                    bus.emit(Narration(f"      {i}. {current.name if current else '[dim]empty[/dim]'}"))
+                                slotChoice = ask(f"    [cyan]Which sigil slot? (1-{len(unlockedSlots)}):[/cyan] [dim](default = first empty)[/dim]\n> ").strip()
                                 try:
                                     idx = int(slotChoice) - 1
                                     if 0 <= idx < len(unlockedSlots):
@@ -1209,28 +1213,31 @@ class Game:
                     self.player.addEquipmentToStorage(equipment)
 
         if allRunes:
-            console.print(f"\n[cyan bold]=== Runes ===[/cyan bold]")
+            bus.emit(Narration(f"\n[cyan bold]=== Runes ===[/cyan bold]"))
             for cat, rtype in allRunes:
                 self.player.addRune(cat, rtype, 1)
 
         if allDungeonMaps:
-            console.print(f"\n[cyan bold]=== Dungeon Maps ===[/cyan bold]")
+            bus.emit(Narration(f"\n[cyan bold]=== Dungeon Maps ===[/cyan bold]"))
             for dungeonMap in allDungeonMaps:
                 self.player.dungeonMaps.append(dungeonMap)
-                console.print(f"  [rarity]{dungeonMap.name}[/rarity] [dim]({dungeonMap.rarity.value.title()}, Tier {dungeonMap.tier}, Level {dungeonMap.level})[/dim]")
+                bus.emit(Narration(f"  [rarity]{dungeonMap.name}[/rarity] [dim]({dungeonMap.rarity.value.title()}, Tier {dungeonMap.tier}, Level {dungeonMap.level})[/dim]"))
 
         self.camp.campfire.applyHeal()
 
 def main():
     try:
+        installDefaultPresenters()
+        installMarketEffects()
+        listenForFeedEvents()
         try:
             ensureServerRunning()
         except Exception:
             pass
         subprocess.Popen([ # create a korus watcher to silently track save file changes
-            r"tools\korus_watch.exe",
-            "data/saves",
-            "--log", "data/watch/save_watch.log",
+            rootPath("tools", "korus_watch.exe"),
+            rootPath("data", "saves"),
+            "--log", rootPath("data", "watch", "save_watch.log"),
             "--interval", "10", "--silent"
         ])
 
@@ -1239,16 +1246,16 @@ def main():
     except KeyboardInterrupt:
         printError("\n\nGame interrupted by user.")
         if game and game.player:
-            response = console.input("[cyan]Would you like to save before exiting? (y/n):[/cyan]\n> ").strip().lower()
+            response = ask("[cyan]Would you like to save before exiting? (y/n):[/cyan]\n> ").strip().lower()
             if response == "y":
-                saveNum = console.input("[cyan]Enter save slot number:[/cyan]\n> ").strip()
+                saveNum = ask("[cyan]Enter save slot number:[/cyan]\n> ").strip()
                 save(game, saveNum, game.accountId)
     except Exception as e:
         console.print("\n" + "="*70)
         printError("CRITICAL ERROR - The game has crashed!")
         console.print("="*70)
         printError(f"\nError: {type(e).__name__}: {e}")
-        saveConfirm = console.input("\n[cyan]Save crash log data? (y/n):[/cyan]\n> ").strip().lower()
+        saveConfirm = ask("\n[cyan]Save crash log data? (y/n):[/cyan]\n> ").strip().lower()
 
         if saveConfirm == 'y':
             logPath, jsonPath = logCrash(e, game)
@@ -1258,7 +1265,7 @@ def main():
             printInfo(f"  - {jsonPath}")
             
         if game and hasattr(game, 'player') and game.player:
-            saveCrash = console.input("[green]Would you like to save your file before the game exits? (Y/N)[/green]\n[cyan]> [/cyan]").lower().strip()
+            saveCrash = ask("[green]Would you like to save your file before the game exits? (Y/N)[/green]\n[cyan]> [/cyan]").lower().strip()
             if saveCrash == 'y':
                 printInfo("\nYour game state has been saved and can be recovered/loaded at any time. The crash save is save file 999")
                 save(game, 999, game.accountId)

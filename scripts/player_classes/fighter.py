@@ -2,6 +2,9 @@ from .base import Player, OTHERWORLD_RES
 from scripts.styles import console
 from enum import Enum
 import random
+from scripts.events.bus import bus
+from scripts.events.events import Narration
+from scripts.input.inputProvider import ask
 
 class Threshold(Enum):
     COMPLACENT = "complacent"
@@ -98,39 +101,41 @@ FIGHTER_DESCRIPTIONS = {
 }
 
 class Fighter(Player): # higher speed, lower damage, physical damage
+    COMBAT_VALUES = {
+        'impatience': 0,
+        'impatienceAggroBuff': {},
+        'impatienceAggroDamage': 0,
+        'impatienceDiscBuff': {},
+        'balance': 0,
+        'balanceAggroStacks': 0,
+        'balanceAggroBuff': {},
+        'balanceDiscStacks': 0,
+        'balanceDiscBuff': {},
+        'transgressorSyncTier': None,
+        'transgressorSyncStats': {},
+        'transgressorSyncThorns': 0,
+        'triarchCapBonus': 0,
+        'triarchHpRegenBonus': 0,
+        'autarchPact': None,
+        'autarchKilledThisTurn': False,
+        'autarchBonusDamage': 0,
+        '_appliedAggressionDelta': {},
+        '_appliedDisciplineDelta': {},
+        'aggression': 0,
+        'currentAggressionTreshold': Threshold.NEUTRAL,
+        'aggressionDamage': 0,
+        'discipline': 0,
+        'currentDisciplineThreshold': Threshold.NEUTRAL,
+        'disciplineDamage': 0,
+        'stanceCap': 100,
+    }
+
     def __init__(self, name, health = 45, damage = 6, damageType = "physical", speed = 1.05):
         super().__init__(name, health, damage, 0.05, 1.6, damageType, speed, className="Fighter", classDescription=FIGHTER_DESCRIPTIONS['Fighter'])
-        self.aggression = 0
-        self.currentAggressionTreshold = Threshold.NEUTRAL
-        self.aggressionDamage = 0
-        self.discipline = 0
-        self.currentDisciplineThreshold = Threshold.NEUTRAL
-        self.disciplineDamage = 0
-        self._appliedAggressionDelta = {}
-        self._appliedDisciplineDelta = {}
-        self.stanceCap = 100
 
-        self.impatience = 0
-        self.impatienceAggroBuff = {}
-        self.impatienceAggroDamage = 0
-        self.impatienceDiscBuff = {}
 
-        self.balance = 0
-        self.balanceAggroStacks = 0
-        self.balanceAggroBuff = {}
-        self.balanceDiscStacks = 0
-        self.balanceDiscBuff = {}
 
-        self.transgressorSyncTier = None
-        self.transgressorSyncStats = {}
-        self.transgressorSyncThorns = 0
 
-        self.triarchCapBonus = 0
-        self.triarchHpRegenBonus = 0
-
-        self.autarchPact = None
-        self.autarchKilledThisTurn = False
-        self.autarchBonusDamage = 0
 
     @property
     def availableStanceSpace(self):
@@ -266,7 +271,7 @@ class Fighter(Player): # higher speed, lower damage, physical damage
 
     def _applyStanceDelta(self, delta: dict, sign: int = 1):
         for stat, amount in delta.items():
-            self._stats['Temporary'][stat] += amount * sign
+            self._tempAdd(stat, amount * sign)
 
     def _checkStanceChange(self, stance: str):
         thresholdKwargs = {
@@ -332,11 +337,11 @@ class Fighter(Player): # higher speed, lower damage, physical damage
                 self.impatienceAggroBuff = {'crit_chance': stacks * 0.01}
                 self._applyStanceDelta(self.impatienceAggroBuff, sign=1)
                 self.impatienceAggroDamage = stacks
-                console.print(f"[asc_dissenter]Dissenter: Consumed {stacks} Impatience! +{stacks}% Crit Chance, +{stacks} Damage while All-In Aggression.[/asc_dissenter]")
+                bus.emit(Narration(f"[asc_dissenter]Dissenter: Consumed {stacks} Impatience! +{stacks}% Crit Chance, +{stacks} Damage while All-In Aggression.[/asc_dissenter]"))
             else:
                 self.impatienceDiscBuff = {'hp_regen': stacks * 2, 'damage_reduction': stacks}
                 self._applyStanceDelta(self.impatienceDiscBuff, sign=1)
-                console.print(f"[asc_dissenter]Dissenter: Consumed {stacks} Impatience! +{stacks * 2} HP Regen, +{stacks} Damage Reduction while All-In Discipline.[/asc_dissenter]")
+                bus.emit(Narration(f"[asc_dissenter]Dissenter: Consumed {stacks} Impatience! +{stacks * 2} HP Regen, +{stacks} Damage Reduction while All-In Discipline.[/asc_dissenter]"))
         elif old == Threshold.ALL_IN:
             if stance == 'aggression':
                 self._applyStanceDelta(self.impatienceAggroBuff, sign=-1)
@@ -356,12 +361,12 @@ class Fighter(Player): # higher speed, lower damage, physical damage
                 self.balanceAggroStacks = stacks
                 self.balanceAggroBuff = {'lifesteal': stacks}
                 self._applyStanceDelta(self.balanceAggroBuff, sign=1)
-                console.print(f"[asc_arbiter]Arbiter: Consumed {stacks} Balance! +{stacks * 5}% Increased Damage, +{stacks}% Lifesteal while Dedicated Aggression.[/asc_arbiter]")
+                bus.emit(Narration(f"[asc_arbiter]Arbiter: Consumed {stacks} Balance! +{stacks * 5}% Increased Damage, +{stacks}% Lifesteal while Dedicated Aggression.[/asc_arbiter]"))
             else:
                 self.balanceDiscStacks = stacks
                 self.balanceDiscBuff = {'thorns': (self._level // 2) * stacks}
                 self._applyStanceDelta(self.balanceDiscBuff, sign=1)
-                console.print(f"[asc_arbiter]Arbiter: Consumed {stacks} Balance! +{stacks}% Less Damage Taken, +{self.balanceDiscBuff['thorns']} Thorns while Dedicated Discipline.[/asc_arbiter]")
+                bus.emit(Narration(f"[asc_arbiter]Arbiter: Consumed {stacks} Balance! +{stacks}% Less Damage Taken, +{self.balanceDiscBuff['thorns']} Thorns while Dedicated Discipline.[/asc_arbiter]"))
         elif old == Threshold.DEDICATED:
             if stance == 'aggression':
                 self._applyStanceDelta(self.balanceAggroBuff, sign=-1)
@@ -397,16 +402,16 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             self.transgressorSyncStats = newStats
             self.transgressorSyncTier = tier
             if tier:
-                console.print(f"[asc_transgressor]Transgressor: Dual-Stance synergy active ({tier}).[/asc_transgressor]")
+                bus.emit(Narration(f"[asc_transgressor]Transgressor: Dual-Stance synergy active ({tier}).[/asc_transgressor]"))
 
         newThorns = int(0.02 * max(self.armour, self.evasion, self.energyShield)) if tier == 'disc' else 0
         if newThorns != self.transgressorSyncThorns:
-            self._stats['Temporary']['thorns'] += (newThorns - self.transgressorSyncThorns)
+            self._tempAdd('thorns', (newThorns - self.transgressorSyncThorns))
             self.transgressorSyncThorns = newThorns
 
     def onCrit(self, targets, combatManager, critDamage):
         if self.currentAggressionTreshold == Threshold.ALL_IN:
-            heal = int(critDamage * 0.1)
+            heal = critDamage * 0.1 # Entity.heal rounds it
             self.heal(heal, reason="All-In Aggression (Critical Hit)")
             self.aggressionDamage += self._baseDamage
 
@@ -426,7 +431,7 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             self.disciplineDamage += entity._damage
             heal = int(entity._maxHealth * 0.1)
             self.heal(heal, reason="All-In Discipline (Enemy Killed)")
-            console.print(f"[class_fighter]All-In Discipline: Healed {heal} HP and gained +{entity._damage} Damage for the rest of combat.[/class_fighter]")
+            bus.emit(Narration(f"[class_fighter]All-In Discipline: Healed {heal} HP and gained +{entity._damage} Damage for the rest of combat.[/class_fighter]"))
 
         if self._ascendancy == 'Triarch':
             base = max(0, max(self.aggression, self.discipline))
@@ -435,14 +440,14 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             self._stats['energy_shield'] = min(self.maxEnergyShield, before + esGain)
             if self.evasion > self.armour:
                 self.heal(base, reason="Triarch (Stronger Stance, Evasion > Armour)")
-            console.print(f"[asc_triarch]Triarch: Regenerated {self._stats['energy_shield'] - before} Energy Shield from your stronger Stance.[/asc_triarch]")
+            bus.emit(Narration(f"[asc_triarch]Triarch: Regenerated {self._stats['energy_shield'] - before} Energy Shield from your stronger Stance.[/asc_triarch]"))
 
         elif self._ascendancy == 'Autarch':
             self.autarchKilledThisTurn = True
             heal = int(entity._maxHealth * 0.1)
             self.heal(heal, reason="Autarch (Enemy Killed)")
             self.autarchBonusDamage += entity._damage
-            console.print(f"[asc_autarch]Autarch: Gained +{entity._damage} Damage for the rest of combat.[/asc_autarch]")
+            bus.emit(Narration(f"[asc_autarch]Autarch: Gained +{entity._damage} Damage for the rest of combat.[/asc_autarch]"))
 
         # generic ability.effects.on_kill processing - available to any ascendancy ability
         ability = attackData.get('ability') if attackData else None
@@ -450,7 +455,7 @@ class Fighter(Player): # higher speed, lower damage, physical damage
         if healPct:
             heal = int(self._maxHealth * healPct / 100)
             self.heal(heal, reason=f"{ability.name} (On-Kill Effect)")
-            console.print(f"[class_fighter]{ability.name} claims its due! Healed {heal} HP.[/class_fighter]")
+            bus.emit(Narration(f"[class_fighter]{ability.name} claims its due! Healed {heal} HP.[/class_fighter]"))
 
         return {}
 
@@ -475,7 +480,7 @@ class Fighter(Player): # higher speed, lower damage, physical damage
                     self.gainAggression(amount)
                 else:
                     self.gainDiscipline(amount)
-                console.print(f"[class_fighter]{ability.name}: +{amount} {stance.title()} (your higher stance).[/class_fighter]")
+                bus.emit(Narration(f"[class_fighter]{ability.name}: +{amount} {stance.title()} (your higher stance).[/class_fighter]"))
 
         if 'grants_discipline_on_cast' in tags:
             amount = selfFx.get('grant_discipline', {}).get('amount', 0)
@@ -495,18 +500,18 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             if dominant == 'aggression':
                 self.loseDiscipline(sacrifice)
                 self.gainAggression(gain)
-                console.print(f"[class_fighter]{ability.name}: Sacrificed {sacrifice} Discipline to gain {gain} Aggression.[/class_fighter]")
+                bus.emit(Narration(f"[class_fighter]{ability.name}: Sacrificed {sacrifice} Discipline to gain {gain} Aggression.[/class_fighter]"))
             else:
                 self.loseAggression(sacrifice)
                 self.gainDiscipline(gain)
-                console.print(f"[class_fighter]{ability.name}: Sacrificed {sacrifice} Aggression to gain {gain} Discipline.[/class_fighter]")
+                bus.emit(Narration(f"[class_fighter]{ability.name}: Sacrificed {sacrifice} Aggression to gain {gain} Discipline.[/class_fighter]"))
 
         # -- Dissenter -- #
         if 'grants_impatience_on_cast' in tags:
             amount = selfFx.get('grant_impatience', {}).get('amount', 0)
             if amount:
                 self.impatience += amount
-                console.print(f"[asc_dissenter]{ability.name}: +{amount} Impatience.[/asc_dissenter]")
+                bus.emit(Narration(f"[asc_dissenter]{ability.name}: +{amount} Impatience.[/asc_dissenter]"))
 
         # -- Arbiter -- #
         if 'gains_both_stances' in tags:
@@ -519,14 +524,14 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             amount = selfFx.get('grant_balance', {}).get('amount', 0)
             if amount:
                 self.balance += amount
-                console.print(f"[asc_arbiter]{ability.name}: +{amount} Balance.[/asc_arbiter]")
+                bus.emit(Narration(f"[asc_arbiter]{ability.name}: +{amount} Balance.[/asc_arbiter]"))
 
         # -- Transgressor -- #
         if 'expands_stance_cap' in tags:
             amount = selfFx.get('expand_cap', {}).get('amount', 0)
             if amount:
                 self.stanceCap = min(150, self.stanceCap + amount)
-                console.print(f"[asc_transgressor]{ability.name}: Stance cap raised to {self.stanceCap}.[/asc_transgressor]")
+                bus.emit(Narration(f"[asc_transgressor]{ability.name}: Stance cap raised to {self.stanceCap}.[/asc_transgressor]"))
 
         # -- Autarch -- #
         if 'pact_aligned_gain' in tags:
@@ -534,8 +539,14 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             if amount:
                 self.gainAggression(amount)  # Autarch's own gainAggression() already redirects per the active Pact
 
-    def onAttack(self, damageDealt, damageType, target, combatManager, ability, crit):
-        damageDealt, damageType = super().onAttack(damageDealt, damageType, target, combatManager, ability, crit)
+    def onAttack(self, hit, target, combatManager, ability, crit):
+        damageDealt = hit.damage
+        damageType = hit.primary
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        super().onAttack(hit, target, combatManager, ability, crit)
+        damageDealt = hit.damage
+        damageType = hit.primary
 
         if ability and 'rewards_stance_commitment' in ability.tags:
             fx = ability.effects.get('self', {}).get('stance_commitment_bonus', {})
@@ -547,23 +558,23 @@ class Fighter(Player): # higher speed, lower damage, physical damage
                     bonus = max(bonus, fx.get('dedicated_percent', 0))
             if bonus:
                 self._logDamage(f"{ability.name} (Stance Commitment Bonus)", percent=bonus / 100)
-                damageDealt = int(damageDealt * (1 + (bonus / 100)))
+                damageDealt = damageDealt * (1 + (bonus / 100))
 
         if ability and self._ascendancy == 'Dissenter' and 'consumes_impatience_finisher' in ability.tags and self.impatience > 0:
             stacksConsumed = self.impatience
             dmgPerStack = ability.effects.get('self', {}).get('consume_impatience', {}).get('damage_per_stack', 0) / 100
             self.impatience = 0
             self._logDamage(f"{ability.name} (Consumed {stacksConsumed} Impatience)", percent=dmgPerStack * stacksConsumed)
-            damageDealt = int(damageDealt * (1 + (dmgPerStack * stacksConsumed)))
-            console.print(f"[asc_dissenter]{ability.name}: Consumes {stacksConsumed} Impatience for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_dissenter]")
+            damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+            bus.emit(Narration(f"[asc_dissenter]{ability.name}: Consumes {stacksConsumed} Impatience for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_dissenter]"))
 
         if ability and self._ascendancy == 'Arbiter' and 'consumes_balance_finisher' in ability.tags and self.balance > 0:
             stacksConsumed = self.balance
             dmgPerStack = ability.effects.get('self', {}).get('consume_balance', {}).get('damage_per_stack', 0) / 100
             self.balance = 0
             self._logDamage(f"{ability.name} (Consumed {stacksConsumed} Balance)", percent=dmgPerStack * stacksConsumed)
-            damageDealt = int(damageDealt * (1 + (dmgPerStack * stacksConsumed)))
-            console.print(f"[asc_arbiter]{ability.name}: Consumes {stacksConsumed} Balance for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_arbiter]")
+            damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+            bus.emit(Narration(f"[asc_arbiter]{ability.name}: Consumes {stacksConsumed} Balance for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_arbiter]"))
 
         if ability and self._ascendancy == 'Transgressor' and 'rewards_sync_tier' in ability.tags:
             fx = ability.effects.get('self', {}).get('sync_tier_bonus', {})
@@ -571,7 +582,7 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             bonusMap = {'agg': 'agg_percent', 'disc': 'disc_percent', 'both': 'both_percent'}
             if tier and fx.get(bonusMap[tier]):
                 self._logDamage(f"{ability.name} (Sync Tier: {tier}, Transgressor)", percent=fx[bonusMap[tier]] / 100)
-                damageDealt = int(damageDealt * (1 + (fx[bonusMap[tier]] / 100)))
+                damageDealt = damageDealt * (1 + (fx[bonusMap[tier]] / 100))
 
         if ability and self._ascendancy == 'Triarch' and 'defense_scaling_damage' in ability.tags:
             fx = ability.effects.get('self', {}).get('defense_scaling', {})
@@ -579,7 +590,7 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             totalDefense = self.armour + self.evasion + self.energyShield
             if perHundred and totalDefense:
                 self._logDamage(f"{ability.name} (Defense Scaling, Triarch)", percent=(perHundred / 100) * (totalDefense / 100))
-                damageDealt = int(damageDealt * (1 + (perHundred / 100) * (totalDefense / 100)))
+                damageDealt = damageDealt * (1 + (perHundred / 100) * (totalDefense / 100))
 
         if ability and self._ascendancy == 'Triarch' and 'consumes_energy_shield_finisher' in ability.tags and self.energyShield > 0:
             fx = ability.effects.get('self', {}).get('consume_es', {})
@@ -587,32 +598,32 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             if spent > 0:
                 self._stats['energy_shield'] -= spent
                 self._logDamage(f"{ability.name} (Energy Shield Consumed, Triarch)", percent=(fx.get('damage_multiplier', 100) / 100) - 1)
-                damageDealt = int(damageDealt * (fx.get('damage_multiplier', 100) / 100))
+                damageDealt = damageDealt * (fx.get('damage_multiplier', 100) / 100)
                 heal = int(spent * (fx.get('heal_percent_of_spent', 0) / 100))
                 if heal:
                     self.heal(heal, reason=f"{ability.name} (Energy Shield Consumed)")
-                console.print(f"[asc_triarch]{ability.name}: Spends {spent} Energy Shield for a devastating blow.[/asc_triarch]")
+                bus.emit(Narration(f"[asc_triarch]{ability.name}: Spends {spent} Energy Shield for a devastating blow.[/asc_triarch]"))
 
         if ability and self._ascendancy == 'Autarch' and 'rewards_current_pact' in ability.tags and self.autarchPact:
             fx = ability.effects.get('self', {}).get('pact_bonus', {})
             bonus = fx.get(f'{self.autarchPact}_percent', 0)
             if bonus:
                 self._logDamage(f"{ability.name} (Pact of {self.autarchPact.title()}, Autarch)", percent=bonus / 100)
-                damageDealt = int(damageDealt * (1 + (bonus / 100)))
+                damageDealt = damageDealt * (1 + (bonus / 100))
 
-        aggGain = 3 + (damageDealt // (10 * (1 + self._level // 10))) + self._stats['Bonuses'].get('aggression_gain_flat', 0)
+        aggGain = 3 + int(damageDealt // (10 * (1 + self._level // 10))) + self._stats['Bonuses'].get('aggression_gain_flat', 0) # aggression stays a whole number
         self.gainAggression(aggGain)
 
         if self.currentAggressionTreshold != Threshold.NEUTRAL and damageType == 'physical':
             if self.currentAggressionTreshold == Threshold.COMPLACENT:
                 self._logDamage("Complacent Aggression", percent=-0.3)
-                damageDealt = int(damageDealt * 0.7)
+                damageDealt = damageDealt * 0.7
             elif self.currentAggressionTreshold == Threshold.TRAINED:
                 self._logDamage("Trained Aggression", percent=0.2)
-                damageDealt = int(damageDealt * 1.2)
+                damageDealt = damageDealt * 1.2
             elif self.currentAggressionTreshold == Threshold.DEDICATED:
                 self._logDamage("Dedicated Aggression", percent=0.5)
-                damageDealt = int(damageDealt * 1.5)
+                damageDealt = damageDealt * 1.5
             elif self.currentAggressionTreshold == Threshold.ALL_IN:
                 if self.aggressionDamage:
                     self._logDamage("All-In Aggression (Bonus Damage from Crits)", flat=self.aggressionDamage)
@@ -632,24 +643,32 @@ class Fighter(Player): # higher speed, lower damage, physical damage
         if damageType == 'physical':
             if self._ascendancy == 'Arbiter' and (self.balance or self.balanceAggroStacks):
                 self._logDamage(f"Balance ({self.balance + self.balanceAggroStacks} stacks, Arbiter)", percent=0.05 * (self.balance + self.balanceAggroStacks))
-                damageDealt = int(damageDealt * (1 + 0.05 * (self.balance + self.balanceAggroStacks)))
+                damageDealt = damageDealt * (1 + 0.05 * (self.balance + self.balanceAggroStacks))
             elif self._ascendancy == 'Transgressor' and self.transgressorSyncTier:
                 self._logDamage(f"Dual-Stance Synergy ({self.transgressorSyncTier}, Transgressor)", percent=self.TRANSGRESSOR_SYNC_TIERS[self.transgressorSyncTier]['increasedDamage'])
-                damageDealt = int(damageDealt * (1 + self.TRANSGRESSOR_SYNC_TIERS[self.transgressorSyncTier]['increasedDamage']))
+                damageDealt = damageDealt * (1 + self.TRANSGRESSOR_SYNC_TIERS[self.transgressorSyncTier]['increasedDamage'])
             elif self._ascendancy == 'Triarch' and self.armour >= 25:
                 self._logDamage("Armour (Triarch)", percent=0.02 * (self.armour // 25))
-                damageDealt = int(damageDealt * (1 + 0.02 * (self.armour // 25)))
+                damageDealt = damageDealt * (1 + 0.02 * (self.armour // 25))
 
         if self._ascendancy == 'Autarch' and self.autarchBonusDamage:
             self._logDamage("Bonus Damage from Kills (Autarch)", flat=self.autarchBonusDamage)
             damageDealt += self.autarchBonusDamage
 
-        return damageDealt, damageType
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        return
 
-    def onHit(self, damageTaken, damageType, crit=False, attacker=None, combatManager=None):
-        damageTaken, damageType = super().onHit(damageTaken, damageType, crit, attacker, combatManager)
+    def onHit(self, hit, crit = False, attacker = None, combatManager = None):
+        damageTaken = hit.damage
+        damageType = hit.primary
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        super().onHit(hit, crit, attacker, combatManager)
+        damageTaken = hit.damage
+        damageType = hit.primary
 
-        disGain = damageTaken // (8 * (1 + self._level // 11)) + self._stats['Bonuses'].get('discipline_gain_flat', 0)
+        disGain = int(damageTaken // (8 * (1 + self._level // 11))) + self._stats['Bonuses'].get('discipline_gain_flat', 0) # discipline stays a whole number
         self.gainDiscipline(disGain)
 
         # Dedicated/All-In Discipline (base and Arbiter's Trained Discipline/Balance bonus, and
@@ -657,7 +676,9 @@ class Fighter(Player): # higher speed, lower damage, physical damage
         # stat now - see _thresholdEffects, _recalculateStats (Arbiter's live Balance recompute), and
         # TRANSGRESSOR_SYNC_TIERS - rather than multiplying damageTaken here directly.
 
-        return damageTaken, damageType
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        return
 
     def _autarchChoosePact(self) -> str:
         options = ['aggression', 'discipline']
@@ -667,10 +688,10 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             options.append('purging')
 
         labels = {'aggression': 'Pact of Aggression', 'discipline': 'Pact of Discipline', 'balance': 'Pact of Balance', 'purging': 'Pact of Purging'}
-        console.print("[asc_autarch]Autarch: Choose a Pact for this turn:[/asc_autarch]")
+        bus.emit(Narration("[asc_autarch]Autarch: Choose a Pact for this turn:[/asc_autarch]"))
         for i, opt in enumerate(options, 1):
-            console.print(f"  {i}. {labels[opt]}")
-        choice = console.input("[cyan]> [/cyan]").strip()
+            bus.emit(Narration(f"  {i}. {labels[opt]}"))
+        choice = ask("[cyan]> [/cyan]").strip()
         try:
             idx = int(choice) - 1
             if 0 <= idx < len(options):
@@ -683,21 +704,21 @@ class Fighter(Player): # higher speed, lower damage, physical damage
         if self._ascendancy == 'Dissenter':
             if self.currentAggressionTreshold != Threshold.ALL_IN and self.currentDisciplineThreshold != Threshold.ALL_IN:
                 self.impatience += 1
-                console.print(f"[asc_dissenter]Dissenter: Gained 1 Impatience! ({self.impatience})[/asc_dissenter]")
+                bus.emit(Narration(f"[asc_dissenter]Dissenter: Gained 1 Impatience! ({self.impatience})[/asc_dissenter]"))
 
             if self.impatience > 0:
                 gain = self.impatience * 2
                 if self.aggression >= self.discipline:
-                    console.print(f"  [asc_dissenter]Impatience: +{gain} Aggression progress.[/asc_dissenter]")
+                    bus.emit(Narration(f"  [asc_dissenter]Impatience: +{gain} Aggression progress.[/asc_dissenter]"))
                     self.gainAggression(gain)
                 else:
-                    console.print(f"  [asc_dissenter]Impatience: +{gain} Discipline progress.[/asc_dissenter]")
+                    bus.emit(Narration(f"  [asc_dissenter]Impatience: +{gain} Discipline progress.[/asc_dissenter]"))
                     self.gainDiscipline(gain)
 
         elif self._ascendancy == 'Arbiter':
             if self.currentAggressionTreshold == Threshold.TRAINED and self.currentDisciplineThreshold == Threshold.TRAINED:
                 self.balance += 1
-                console.print(f"[asc_arbiter]Arbiter: Gained 1 Balance! ({self.balance})[/asc_arbiter]")
+                bus.emit(Narration(f"[asc_arbiter]Arbiter: Gained 1 Balance! ({self.balance})[/asc_arbiter]"))
 
         elif self._ascendancy == 'Transgressor':
             self.stanceCap = min(150, self.stanceCap + 10)
@@ -705,7 +726,7 @@ class Fighter(Player): # higher speed, lower damage, physical damage
 
         elif self._ascendancy == 'Triarch':
             newHpRegen = self.energyShield // 25
-            self._stats['Temporary']['hp_regen'] += (newHpRegen - self.triarchHpRegenBonus)
+            self._tempAdd('hp_regen', (newHpRegen - self.triarchHpRegenBonus))
             self.triarchHpRegenBonus = newHpRegen
 
             newCapBonus = min(25, self.maxEnergyShield // 50)
@@ -715,11 +736,11 @@ class Fighter(Player): # higher speed, lower damage, physical damage
         elif self._ascendancy == 'Autarch':
             if self.autarchPact == 'purging' and not self.autarchKilledThisTurn:
                 penalty = int(self._maxHealth * 0.25)
-                console.print(f"[asc_autarch]Autarch: Pact of Purging unfulfilled - no kill last turn! Taking {penalty} Physical Damage.[/asc_autarch]")
+                bus.emit(Narration(f"[asc_autarch]Autarch: Pact of Purging unfulfilled - no kill last turn! Taking {penalty} Physical Damage.[/asc_autarch]"))
                 self.damage(penalty, 'physical', lethal=False)
             self.autarchKilledThisTurn = False
             self.autarchPact = self._autarchChoosePact()
-            console.print(f"[asc_autarch]Autarch: {self.autarchPact.title()} Pact is now active.[/asc_autarch]")
+            bus.emit(Narration(f"[asc_autarch]Autarch: {self.autarchPact.title()} Pact is now active.[/asc_autarch]"))
             self._refreshStanceEffects()
 
         self.gainAggression(5)
@@ -738,49 +759,21 @@ class Fighter(Player): # higher speed, lower damage, physical damage
     def onCombatEnd(self):
         self._applyStanceDelta(self._appliedAggressionDelta, sign=-1)
         self._applyStanceDelta(self._appliedDisciplineDelta, sign=-1)
-        self._appliedAggressionDelta = {}
-        self._appliedDisciplineDelta = {}
-        self.aggression = 0
-        self.currentAggressionTreshold = Threshold.NEUTRAL
-        self.aggressionDamage = 0
-        self.discipline = 0
-        self.currentDisciplineThreshold = Threshold.NEUTRAL
-        self.disciplineDamage = 0
-        self.stanceCap = 100
 
         if self._ascendancy == 'Dissenter':
             self._applyStanceDelta(self.impatienceAggroBuff, sign=-1)
             self._applyStanceDelta(self.impatienceDiscBuff, sign=-1)
-            self.impatience = 0
-            self.impatienceAggroBuff = {}
-            self.impatienceAggroDamage = 0
-            self.impatienceDiscBuff = {}
 
         elif self._ascendancy == 'Arbiter':
             self._applyStanceDelta(self.balanceAggroBuff, sign=-1)
             self._applyStanceDelta(self.balanceDiscBuff, sign=-1)
-            self.balance = 0
-            self.balanceAggroStacks = 0
-            self.balanceAggroBuff = {}
-            self.balanceDiscStacks = 0
-            self.balanceDiscBuff = {}
 
         elif self._ascendancy == 'Transgressor':
             self._applyStanceDelta(self.transgressorSyncStats, sign=-1)
-            self._stats['Temporary']['thorns'] -= self.transgressorSyncThorns
-            self.transgressorSyncTier = None
-            self.transgressorSyncStats = {}
-            self.transgressorSyncThorns = 0
+            self._tempAdd('thorns', -self.transgressorSyncThorns)
 
         elif self._ascendancy == 'Triarch':
-            self._stats['Temporary']['hp_regen'] -= self.triarchHpRegenBonus
-            self.triarchHpRegenBonus = 0
-            self.triarchCapBonus = 0
-
-        elif self._ascendancy == 'Autarch':
-            self.autarchPact = None
-            self.autarchKilledThisTurn = False
-            self.autarchBonusDamage = 0
+            self._tempAdd('hp_regen', -self.triarchHpRegenBonus)
 
         super().onCombatEnd()
 
@@ -800,7 +793,7 @@ class Fighter(Player): # higher speed, lower damage, physical damage
                 if not inCombat:
                     self._stats['energy_shield'] = self._stats['max_energy_shield']
                 if doPrint:
-                    console.print(f"[asc_triarch]Triarch: Converted defenses - +{fromEvasion + fromEs} Armour, +{fromArmour + fromEs} Evasion, +{fromArmour + fromEvasion} Energy Shield.[/asc_triarch]")
+                    bus.emit(Narration(f"[asc_triarch]Triarch: Converted defenses - +{fromEvasion + fromEs} Armour, +{fromArmour + fromEs} Evasion, +{fromArmour + fromEvasion} Energy Shield.[/asc_triarch]"))
         elif self._ascendancy == 'Arbiter':
             balanceStacks = self.balance + self.balanceDiscStacks
             if balanceStacks:
@@ -828,12 +821,18 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             return 2
         return super().getEvasionRollCount(damageType)
 
-    def onAfterMitigation(self, attacker, finalDamage, damageType, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager):
-        finalDamage = super().onAfterMitigation(attacker, finalDamage, damageType, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager)
+    def onAfterMitigation(self, hit, attacker, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager):
+        finalDamage = hit.damage
+        damageType = hit.primary
+        hit.damage = finalDamage
+        hit.retype(damageType)
+        super().onAfterMitigation(hit, attacker, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager)
+        finalDamage = hit.damage
         if self._ascendancy == 'Triarch' and damageType in OTHERWORLD_RES and self._triarchHasAllDefenses() and esDamagePrevented > 0:
             self.heal(esDamagePrevented, reason="Triarch (Energy Shield Absorption)")
-            console.print(f"[asc_triarch]Triarch: Healed {esDamagePrevented} HP from Energy Shield absorption.[/asc_triarch]")
-        return finalDamage
+            bus.emit(Narration(f"[asc_triarch]Triarch: Healed {esDamagePrevented} HP from Energy Shield absorption.[/asc_triarch]"))
+        hit.damage = finalDamage
+        return
 
     ASCENDANCY_DELTAS = {
         'Dissenter': {
@@ -872,18 +871,12 @@ class Fighter(Player): # higher speed, lower damage, physical damage
         },
     }
 
-    def _removeOldAscendancy(self):
-        delta = self.ASCENDANCY_DELTAS.get(self._ascendancy)
-        if delta:
-            self._applyStatDelta(delta, sign=-1)
-        return True
-
     def updateAscendancy(self, ascendancy):
         if not super().updateAscendancy(ascendancy):
             return
         self._ascendancy = ascendancy
         self.ascendancyDescription = FIGHTER_DESCRIPTIONS[ascendancy]
-        self._applyStatDelta(self.ASCENDANCY_DELTAS[ascendancy], sign=1)
+        self._applyAscendancy(ascendancy)
         self._recalculateStats()
         self.gainClassAbilities(True)
         return True

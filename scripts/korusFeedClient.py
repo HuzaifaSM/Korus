@@ -7,6 +7,8 @@ import os
 import subprocess
 from typing import Optional
 from .styles import printError, printSuccess
+from .events.bus import bus
+from .events.worldEvents import ItemChanged, PlayerSaved
 
 KORUS_FEED_ITEMS_URL = "http://localhost:8080/api/items"
 KORUS_FEED_PLAYERS_URL = "http://localhost:8080/api/players"
@@ -18,9 +20,9 @@ def _stripMarkup(text: str) -> str:
     return _TAG_RE.sub("", text)
 
 def _serialiseImplicits(implicits: dict) -> list:
-    from scripts.items.equipment import PERCENT_IMPLICIT_STATS
+    from scripts.stats import STATS
     return [
-        {'stat': stat, 'value': value, 'is_percent': stat in PERCENT_IMPLICIT_STATS}
+        {'stat': stat, 'value': value, 'is_percent': stat in STATS.percentKeys}
         for stat, value in implicits.items()
     ]
 
@@ -236,6 +238,26 @@ def reportPlayerSave(player, saveNum: int, campData: Optional[dict] = None, game
         return
     _postInBackground(payload, KORUS_FEED_PLAYERS_URL)
 
+_listening = False
+
+def listenForFeedEvents():
+    global _listening
+    if _listening:
+        return
+
+    def onItemChanged(e: ItemChanged):
+        try:
+            reportItem(e.equipment, e.playerName, e.note)
+        except Exception:
+            pass # the feed should never break item generation
+
+    def onPlayerSaved(e: PlayerSaved):
+        reportPlayerSave(e.player, e.saveNum, e.campData, e.gameData)
+
+    bus.subscribe(ItemChanged, onItemChanged)
+    bus.subscribe(PlayerSaved, onPlayerSaved)
+    _listening = True
+
 def ensureServerRunning():
     try:
         urllib.request.urlopen("http://localhost:8080/health", timeout=0.5)
@@ -245,7 +267,7 @@ def ensureServerRunning():
         pass
 
     try:
-        feedDir = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', 'Korus_Feed'))
+        feedDir = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', 'native', 'Korus_Feed'))
         exePath = os.path.join(feedDir, 'korusfeed.exe')
         if not os.path.isfile(exePath):
             return

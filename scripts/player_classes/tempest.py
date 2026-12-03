@@ -1,5 +1,8 @@
 from .base import Player
 from scripts.styles import console
+from scripts.mathUtils import roundHalfUp
+from scripts.events.bus import bus
+from scripts.events.events import Narration
 
 TEMPEST_DESCRIPTIONS = {
     "Tempest": "[class_tempest]A flurry of energy, striking before its prey can react.[/class_tempest]\n"
@@ -50,31 +53,35 @@ TEMPEST_DESCRIPTIONS = {
 }
 
 class Tempest(Player):
+    INIT_VALUES = {
+        'staticBuffs': {'damage_reduction': 2, 'speed': -0.02},
+        'flowBuffs': {'increased_damage': 0.05, 'speed': 0.02},
+    }
+    COMBAT_VALUES = {
+        'static': 0,
+        'flow': 0,
+        'unleashActivatedLastTurn': False,
+        'critHits': 0,
+        '_tempestCritBuff': None,
+        'alternatorFlip': False,  # false = standard, true = inverted
+        'alternatorCrits': 0,  # consecutive-hit streak counters, read by onCrit, updated by onAttack
+        'alternatorNonCrits': 0,
+        'alternatorPositive': 0,
+        'alternatorLostPositive': False,
+        'alternatorNegative': 0,
+        'alternatorLostNegative': False,
+        'dervishFleeting': 0,
+        'dervishCritGained': 0,
+        'ravagerFlurry': 0,
+        'ravagerRelentless': 0,
+        'archonCurrent': 0,
+        'archonSpark': 0,
+        'mirageDamage': 0,
+        'mirageEsLastTurn': False,
+    }
+
     def __init__(self, name, health=40, damage=5, damageType="lightning", speed=1):
         super().__init__(name, health, damage, 0.08, 1.4, damageType, speed, className="Tempest", classDescription=TEMPEST_DESCRIPTIONS["Tempest"])
-        self.static = 0
-        self.staticBuffs = {'damage_reduction': 2, 'speed': -0.02}
-        self.flow = 0
-        self.flowBuffs = {'increased_damage': 0.05, 'speed': 0.02}
-        self.unleashActivatedLastTurn = False
-        self.critHits = 0
-        self._tempestCritBuff = None
-
-        self.alternatorFlip = False # false = standard, true = inverted
-        self.alternatorCrits = 0 # consecutive-hit streak counters, read by onCrit, updated by onAttack
-        self.alternatorNonCrits = 0
-        self.alternatorPositive = 0
-        self.alternatorLostPositive = False
-        self.alternatorNegative = 0
-        self.alternatorLostNegative = False
-        self.dervishFleeting = 0
-        self.dervishCritGained = 0
-        self.ravagerFlurry = 0
-        self.ravagerRelentless = 0
-        self.archonCurrent = 0
-        self.archonSpark = 0
-        self.mirageDamage = 0
-        self.mirageEsLastTurn = False
 
     @property
     def unleashStacksNeeded(self) -> int:
@@ -88,8 +95,8 @@ class Tempest(Player):
             if self.static < 10:
                 self.static += 1
                 for k, v in self.staticBuffs.items():
-                    if k in self._stats['Temporary']:
-                        self._stats['Temporary'][k] += v
+                    if self._isTempStat(k):
+                        self._tempAdd(k, v)
                 if self._ascendancy == 'Archon':
                     self.gainArchonCurrent()
 
@@ -97,8 +104,8 @@ class Tempest(Player):
         if self.static > 0:
             self.static -= 1
             for k, v in self.staticBuffs.items():
-                if k in self._stats['Temporary']:
-                    self._stats['Temporary'][k] -= v
+                if self._isTempStat(k):
+                    self._tempAdd(k, -v)
 
     def gainFlow(self, amount: int = 1):
         amount += self._stats['Bonuses'].get('static_flow_gain_flat', 0)
@@ -106,8 +113,8 @@ class Tempest(Player):
             if self.flow < 10:
                 self.flow += 1
                 for k, v in self.flowBuffs.items():
-                    if k in self._stats['Temporary']:
-                        self._stats['Temporary'][k] += v
+                    if self._isTempStat(k):
+                        self._tempAdd(k, v)
                 if self._ascendancy == 'Archon':
                     self.gainArchonCurrent()
 
@@ -115,8 +122,8 @@ class Tempest(Player):
         if self.flow > 0:
             self.flow -= 1
             for k, v in self.flowBuffs.items():
-                if k in self._stats['Temporary']:
-                    self._stats['Temporary'][k] -= v
+                if self._isTempStat(k):
+                    self._tempAdd(k, -v)
 
     def _checkUnleash(self) -> bool:
         if self._ascendancy == 'Ravager':
@@ -140,79 +147,79 @@ class Tempest(Player):
     def gainAlternatorPositive(self):
         if self.alternatorPositive < 5:
             self.alternatorPositive += 1
-            self._stats['Temporary']['crit_chance'] += 0.02
-            self._stats['Temporary']['crit_multi'] += 0.2
-            self._stats['Temporary']['increased_defenses'] -= 4
+            self._tempAdd('crit_chance', 0.02)
+            self._tempAdd('crit_multi', 0.2)
+            self._tempAdd('increased_defenses', -4)
 
     def loseAllAlternatorPositive(self):
         if self.alternatorPositive > 0:
-            self._stats['Temporary']['crit_chance'] -= 0.02 * self.alternatorPositive
-            self._stats['Temporary']['crit_multi'] -= 0.2 * self.alternatorPositive
-            self._stats['Temporary']['increased_defenses'] += 4 * self.alternatorPositive
+            self._tempAdd('crit_chance', -(0.02 * self.alternatorPositive))
+            self._tempAdd('crit_multi', -(0.2 * self.alternatorPositive))
+            self._tempAdd('increased_defenses', 4 * self.alternatorPositive)
             self.alternatorPositive = 0
             self.alternatorLostPositive = True
 
     def gainAlternatorNegative(self):
         if self.alternatorNegative < 5:
             self.alternatorNegative += 1
-            self._stats['Temporary']['lifesteal'] += 1
-            self._stats['Temporary']['increased_defenses'] += 2
+            self._tempAdd('lifesteal', 1)
+            self._tempAdd('increased_defenses', 2)
 
     def loseAllAlternatorNegative(self):
         if self.alternatorNegative > 0:
-            self._stats['Temporary']['lifesteal'] -= 1 * self.alternatorNegative
-            self._stats['Temporary']['increased_defenses'] -= 2 * self.alternatorNegative
+            self._tempAdd('lifesteal', -(1 * self.alternatorNegative))
+            self._tempAdd('increased_defenses', -(2 * self.alternatorNegative))
             self.alternatorNegative = 0
             self.alternatorLostNegative = True
 
     def gainArchonCurrent(self):
         if self.archonCurrent < 10:
             self.archonCurrent += 1
-            self._stats['Temporary']['earth'] -= 2
-            self._stats['Temporary']['crit_chance'] += 0.01
+            self._tempAdd('earth', -2)
+            self._tempAdd('crit_chance', 0.01)
 
     def consumeArchonCurrent(self):
         consumed = 0
         while consumed < 5 and self.archonCurrent > 0:
             self.archonCurrent -= 1
             consumed += 1
-            self._stats['Temporary']['earth'] += 2
-            self._stats['Temporary']['crit_chance'] -= 0.01
+            self._tempAdd('earth', 2)
+            self._tempAdd('crit_chance', -0.01)
         heal = int(self._maxHealth * 0.02 * consumed)
         self.heal(heal, reason=f"Archon (Consumed {consumed} Current)")
 
     def gainArchonSpark(self):
         if self.archonSpark < 5:
             self.archonSpark += 1
-            self._stats['Temporary']['crit_chance'] += 0.05
-            self._stats['Temporary']['crit_multi'] += 0.1
-            self._stats['Temporary']['speed'] -= 0.05
+            self._tempAdd('crit_chance', 0.05)
+            self._tempAdd('crit_multi', 0.1)
+            self._tempAdd('speed', -0.05)
 
     def consumeArchonSpark(self) -> int:
         consumed = self.archonSpark
         if consumed > 0:
-            self._stats['Temporary']['crit_chance'] -= 0.05 * consumed
-            self._stats['Temporary']['crit_multi'] -= 0.1 * consumed
-            self._stats['Temporary']['speed'] += 0.05 * consumed
+            self._tempAdd('crit_chance', -(0.05 * consumed))
+            self._tempAdd('crit_multi', -(0.1 * consumed))
+            self._tempAdd('speed', 0.05 * consumed)
             self.archonSpark = 0
         return consumed
 
     def gainRavagerFlurry(self):
         if self.ravagerFlurry < 5:
             self.ravagerFlurry += 1
-            self._stats['Temporary']['chance_to_multihit'] += 3
-            self._stats['Temporary']['crit_chance'] += 0.03
+            self._tempAdd('chance_to_multihit', 3)
+            self._tempAdd('crit_chance', 0.03)
 
     def checkMirageEsBuff(self):
         if not self.mirageEsLastTurn and self.energyShield > 0:
-            self._stats['Temporary']['crit_chance'] += 0.1
-            self._stats['Temporary']['speed'] += 0.2
-            self._stats['Temporary']['increased_evasion'] += 10
+            self._tempAdd('crit_chance', 0.1)
+            self._tempAdd('speed', 0.2)
+            self._tempAdd('increased_evasion', 10)
             self.mirageEsLastTurn = True
         elif self.mirageEsLastTurn and self.energyShield == 0:
-            self._stats['Temporary']['crit_chance'] -= 0.1
-            self._stats['Temporary']['speed'] -= 0.2
-            self._stats['Temporary']['increased_evasion'] -= 10
+            self._tempAdd('crit_chance', -0.1)
+            self._tempAdd('speed', -0.2)
+            self._tempAdd('increased_evasion', -10)
             self.mirageEsLastTurn = False        
 
     def _recalculateStats(self, doPrint = True, inCombat = False):
@@ -224,7 +231,7 @@ class Tempest(Player):
             self._stats['armour'] = 0
 
             if doPrint:
-                console.print(f"[asc_dervish]Dervish:[/asc_dervish] Converted 100% of Armour ({armour}) to Evasion.")
+                bus.emit(Narration(f"[asc_dervish]Dervish:[/asc_dervish] Converted 100% of Armour ({armour}) to Evasion."))
 
         elif self._ascendancy == 'Mirage':
             armourToEv = int(self.armour * 0.75)
@@ -248,7 +255,7 @@ class Tempest(Player):
         if self._ascendancy == 'Dervish':
             if self.dervishFleeting < 10:
                 self.dervishFleeting += 1
-                self._stats['Temporary']['speed'] += 0.1
+                self._tempAdd('speed', 0.1)
         elif self._ascendancy == 'Mirage':
             self.mirageDamage += int(0.1 * self.maxEnergyShield)
             self.gainFlow()
@@ -264,26 +271,26 @@ class Tempest(Player):
                 buffMulti *= 2
                 if self._checkUnleash():
                     buffMulti += 0.75
-                    self._stats['Temporary']['lifesteal'] += 10
-                    self._stats['Temporary']['resistance_penetration'] += 10
+                    self._tempAdd('lifesteal', 10)
+                    self._tempAdd('resistance_penetration', 10)
                     self.consumeUnleashStacks()
-            self._stats['Temporary']['crit_chance'] += buffChance
-            self._stats['Temporary']['crit_multi'] += buffMulti
+            self._tempAdd('crit_chance', buffChance)
+            self._tempAdd('crit_multi', buffMulti)
             self._tempestCritBuff = (buffChance, buffMulti)
 
         if self._ascendancy == 'Dervish':
             self.dervishCritGained = 0.01 * self.flow
-            self._stats['Temporary']['crit_chance'] += self.dervishCritGained
+            self._tempAdd('crit_chance', self.dervishCritGained)
 
     def onAfterCritRoll(self, targetUnit, targets, combatManager):
         if self._tempestCritBuff:
             buffChance, buffMulti = self._tempestCritBuff
-            self._stats['Temporary']['crit_chance'] -= buffChance
-            self._stats['Temporary']['crit_multi'] -= buffMulti
+            self._tempAdd('crit_chance', -buffChance)
+            self._tempAdd('crit_multi', -buffMulti)
             self._tempestCritBuff = None
 
         if self._ascendancy == 'Dervish':
-            self._stats['Temporary']['crit_chance'] -= self.dervishCritGained
+            self._tempAdd('crit_chance', -self.dervishCritGained)
 
     def onCrit(self, targets, combatManager, critDamage):
         self.critHits += 1
@@ -299,9 +306,9 @@ class Tempest(Player):
         elif self._ascendancy == 'Dervish' and self.dervishFleeting > 0:
             heal = int(self._maxHealth * 0.03 * self.dervishFleeting)
             self.heal(heal, reason=f"Fleeting ({self.dervishFleeting} stacks, Dervish)")
-            console.print(f"[asc_dervish]Dervish: Consuming {self.dervishFleeting} Fleeting grants +{10 * self.dervishFleeting}% Critical Damage![/asc_dervish]")
-            critDamage = int(critDamage * (1 + (0.1 * self.dervishFleeting)))
-            self._stats['Temporary']['speed'] -= 0.1 * self.dervishFleeting
+            bus.emit(Narration(f"[asc_dervish]Dervish: Consuming {self.dervishFleeting} Fleeting grants +{10 * self.dervishFleeting}% Critical Damage![/asc_dervish]"))
+            critDamage = critDamage * (1 + (0.1 * self.dervishFleeting))
+            self._tempAdd('speed', -(0.1 * self.dervishFleeting))
             self.dervishFleeting = 0
 
         elif self._ascendancy == 'Ravager':
@@ -318,11 +325,16 @@ class Tempest(Player):
         if self._ascendancy == 'Ravager':
             if self.ravagerRelentless < 3:
                 self.ravagerRelentless += 1
-                self._stats['Temporary']['speed'] += 0.1
-                self._stats['Temporary']['increased_defenses'] -= 10
+                self._tempAdd('speed', 0.1)
+                self._tempAdd('increased_defenses', -10)
 
-    def onAfterMitigation(self, attacker, finalDamage, damageType, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager):
-        finalDamage = super().onAfterMitigation(attacker, finalDamage, damageType, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager)
+    def onAfterMitigation(self, hit, attacker, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager):
+        finalDamage = hit.damage
+        damageType = hit.primary
+        hit.damage = finalDamage
+        hit.retype(damageType)
+        super().onAfterMitigation(hit, attacker, evaded, armourDamagePrevented, esDamagePrevented, preMitigationDamage, combatManager)
+        finalDamage = hit.damage
         if attacker._speed < self._speed:
             if len(combatManager.allAlive) == 1:
                 self.gainStatic()
@@ -338,7 +350,8 @@ class Tempest(Player):
         if self._ascendancy == 'Mirage' and esDamagePrevented > 0 and finalDamage == 0:
             self.gainStatic()
 
-        return finalDamage
+        hit.damage = finalDamage
+        return
 
     def onAbilityCast(self, ability, combatManager):
         super().onAbilityCast(ability, combatManager)
@@ -347,7 +360,7 @@ class Tempest(Player):
 
         if self._ascendancy == 'Alternator' and 'manual_flip' in ability.tags:
             self.alternatorFlip = not self.alternatorFlip
-            console.print(f"[asc_alternator]Alternator: {ability.name} flips the storm's favour![/asc_alternator]")
+            bus.emit(Narration(f"[asc_alternator]Alternator: {ability.name} flips the storm's favour![/asc_alternator]"))
 
         if self._ascendancy == 'Dervish' and 'gain_fleeting_on_cast' in ability.tags:
             fx = ability.effects.get('self', {}).get('gain_fleeting', {})
@@ -356,10 +369,10 @@ class Tempest(Player):
             for _ in range(stacks):
                 if self.dervishFleeting < 10:
                     self.dervishFleeting += 1
-                    self._stats['Temporary']['speed'] += 0.1
+                    self._tempAdd('speed', 0.1)
                     gained += 1
             if gained > 0:
-                console.print(f"[asc_dervish]Dervish: {ability.name} grants {gained} stack(s) of Fleeting.[/asc_dervish]")
+                bus.emit(Narration(f"[asc_dervish]Dervish: {ability.name} grants {gained} stack(s) of Fleeting.[/asc_dervish]"))
 
         if self._ascendancy == 'Ravager' and 'gain_flurry_on_cast' in ability.tags:
             fx = ability.effects.get('self', {}).get('gain_flurry', {})
@@ -367,7 +380,7 @@ class Tempest(Player):
             for _ in range(stacks):
                 self.gainRavagerFlurry()
             if stacks > 0:
-                console.print(f"[asc_ravager]Ravager: {ability.name} grants {stacks} stack(s) of Flurry.[/asc_ravager]")
+                bus.emit(Narration(f"[asc_ravager]Ravager: {ability.name} grants {stacks} stack(s) of Flurry.[/asc_ravager]"))
 
         if self._ascendancy == 'Mirage' and 'gain_mirage_damage_on_cast' in ability.tags:
             fx = ability.effects.get('self', {}).get('gain_mirage_damage', {})
@@ -375,7 +388,7 @@ class Tempest(Player):
             gained = int(self.maxEnergyShield * pct)
             if gained > 0:
                 self.mirageDamage += gained
-                console.print(f"[asc_mirage]Mirage: {ability.name} adds {gained} to your stored damage.[/asc_mirage]")
+                bus.emit(Narration(f"[asc_mirage]Mirage: {ability.name} adds {gained} to your stored damage.[/asc_mirage]"))
 
     def onKill(self, entity, attackData, combatManager=None):
         super().onKill()
@@ -386,11 +399,17 @@ class Tempest(Player):
             if healPct:
                 heal = int(self._maxHealth * healPct / 100)
                 self.heal(heal, False)
-                console.print(f"[class_tempest]{ability.name} claims its due! Healed {heal} HP.[/class_tempest]")
+                bus.emit(Narration(f"[class_tempest]{ability.name} claims its due! Healed {heal} HP.[/class_tempest]"))
         return {}
 
-    def onAttack(self, damageDealt, damageType, target, combatManager, ability, crit):
-        damageDealt, damageType = super().onAttack(damageDealt, damageType, target, combatManager, ability, crit)
+    def onAttack(self, hit, target, combatManager, ability, crit):
+        damageDealt = hit.damage
+        damageType = hit.primary
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        super().onAttack(hit, target, combatManager, ability, crit)
+        damageDealt = hit.damage
+        damageType = hit.primary
 
         targetEntity = target.entity if target else None
 
@@ -404,29 +423,29 @@ class Tempest(Player):
                 bonus = dmgPerStack * stacksConsumed
                 self._logDamage(f"Consumed {stacksConsumed} Alternator Stacks", flat=bonus)
                 damageDealt += bonus
-                console.print(f"[asc_alternator]Alternator: {ability.name} consumes {stacksConsumed} stack(s) for +{bonus} Damage.[/asc_alternator]")
+                bus.emit(Narration(f"[asc_alternator]Alternator: {ability.name} consumes {stacksConsumed} stack(s) for +{bonus} Damage.[/asc_alternator]"))
 
             if self._ascendancy == 'Dervish' and 'consumes_fleeting_bonus_damage' in ability.tags and self.dervishFleeting > 0:
                 fx = ability.effects.get('self', {}).get('consume_fleeting', {})
                 dmgPerStack = fx.get('damage_per_stack', 0)
                 stacksConsumed = self.dervishFleeting
-                self._stats['Temporary']['speed'] -= 0.1 * stacksConsumed
+                self._tempAdd('speed', -(0.1 * stacksConsumed))
                 self.dervishFleeting = 0
                 bonus = dmgPerStack * stacksConsumed
                 self._logDamage(f"Consumed {stacksConsumed} Fleeting (Dervish)", flat=bonus)
                 damageDealt += bonus
-                console.print(f"[asc_dervish]Dervish: {ability.name} consumes {stacksConsumed} Fleeting for +{bonus} Damage.[/asc_dervish]")
+                bus.emit(Narration(f"[asc_dervish]Dervish: {ability.name} consumes {stacksConsumed} Fleeting for +{bonus} Damage.[/asc_dervish]"))
 
             if self._ascendancy == 'Ravager' and 'consumes_relentless' in ability.tags and self.ravagerRelentless > 0:
                 fx = ability.effects.get('self', {}).get('consume_relentless', {})
                 dmgPerStack = fx.get('damage_per_stack', 0) / 100
                 stacksConsumed = self.ravagerRelentless
-                self._stats['Temporary']['speed'] -= 0.1 * stacksConsumed
-                self._stats['Temporary']['increased_defenses'] += 10 * stacksConsumed
+                self._tempAdd('speed', -(0.1 * stacksConsumed))
+                self._tempAdd('increased_defenses', 10 * stacksConsumed)
                 self.ravagerRelentless = 0
                 self._logDamage(f"Consumed {stacksConsumed} Relentless (Ravager)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = int(damageDealt * (1 + (dmgPerStack * stacksConsumed)))
-                console.print(f"[asc_ravager]Ravager: {ability.name} consumes {stacksConsumed} Relentless for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_ravager]")
+                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                bus.emit(Narration(f"[asc_ravager]Ravager: {ability.name} consumes {stacksConsumed} Relentless for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_ravager]"))
 
             if self._ascendancy == 'Archon' and 'consumes_current_for_damage' in ability.tags and self.archonCurrent > 0:
                 fx = ability.effects.get('self', {}).get('consume_current', {})
@@ -434,12 +453,12 @@ class Tempest(Player):
                 maxStacks = fx.get('max_stacks', 0)
                 stacksConsumed = min(maxStacks, self.archonCurrent)
                 self.archonCurrent -= stacksConsumed
-                self._stats['Temporary']['earth'] += 2 * stacksConsumed
-                self._stats['Temporary']['crit_chance'] -= 0.01 * stacksConsumed
+                self._tempAdd('earth', 2 * stacksConsumed)
+                self._tempAdd('crit_chance', -(0.01 * stacksConsumed))
                 bonus = dmgPerStack * stacksConsumed
                 self._logDamage(f"Consumed {stacksConsumed} Current (Archon)", flat=bonus)
                 damageDealt += bonus
-                console.print(f"[asc_archon]Archon: {ability.name} consumes {stacksConsumed} Current for +{bonus} Damage.[/asc_archon]")
+                bus.emit(Narration(f"[asc_archon]Archon: {ability.name} consumes {stacksConsumed} Current for +{bonus} Damage.[/asc_archon]"))
 
             if self._ascendancy == 'Archon' and 'consumes_spark_for_damage' in ability.tags and self.archonSpark > 0:
                 fx = ability.effects.get('self', {}).get('consume_spark', {})
@@ -448,7 +467,7 @@ class Tempest(Player):
                 bonus = dmgPerStack * stacksConsumed
                 self._logDamage(f"Consumed {stacksConsumed} Spark (Archon)", flat=bonus)
                 damageDealt += bonus
-                console.print(f"[asc_archon]Archon: {ability.name} consumes {stacksConsumed} Spark for +{bonus} Damage.[/asc_archon]")
+                bus.emit(Narration(f"[asc_archon]Archon: {ability.name} consumes {stacksConsumed} Spark for +{bonus} Damage.[/asc_archon]"))
 
             if self._ascendancy == 'Mirage' and self.mirageDamage > 0:
                 if 'consumes_mirage_damage_amplified' in ability.tags:
@@ -458,7 +477,7 @@ class Tempest(Player):
                     self._logDamage("Stored Damage (Mirage, Amplified)", flat=bonus)
                     damageDealt += bonus
                     self.mirageDamage = 0
-                    console.print(f"[asc_mirage]Mirage: {ability.name} shatters your stored damage for +{bonus}![/asc_mirage]")
+                    bus.emit(Narration(f"[asc_mirage]Mirage: {ability.name} shatters your stored damage for +{bonus}![/asc_mirage]"))
                 else:
                     self._logDamage("Stored Damage (Mirage)", flat=self.mirageDamage)
                     damageDealt += self.mirageDamage
@@ -477,17 +496,17 @@ class Tempest(Player):
                 if damageType == 'lightning':
                     if self._ascendancy == 'Dervish':
                         self._logDamage("Unleash (Dervish)", percent=0.5)
-                        damageDealt = int(damageDealt * 1.5)
-                        self._stats['Temporary']['increased_evasion'] += 30
+                        damageDealt = damageDealt * 1.5
+                        self._tempAdd('increased_evasion', 30)
                     else:
                         self._logDamage("Unleash", percent=1.0)
                         damageDealt *= 2
-                self._stats['Temporary']['lifesteal'] += 5
+                self._tempAdd('lifesteal', 5)
                 self.consumeUnleashStacks()
 
                 if self._ascendancy == 'Archon':
-                    aoeDamage = int(damageDealt * 0.1)
-                    console.print(f"[asc_archon]Archon: Unleash discharges {aoeDamage} Lightning Damage to all enemies![/asc_archon]")
+                    aoeDamage = damageDealt * 0.1
+                    bus.emit(Narration(f"[asc_archon]Archon: Unleash discharges {roundHalfUp(aoeDamage)} Lightning Damage to all enemies![/asc_archon]"))
                     for e in combatManager.allAlive:
                         e.damage(aoeDamage, 'lightning')
                     self.consumeArchonCurrent()
@@ -501,49 +520,51 @@ class Tempest(Player):
             percentBonus = difference / 100
             speedReason = "Speed Deficit (Alternator Flip)" if self.alternatorFlip and targetEnemy._speed <= self._speed else "Speed Deficit"
             self._logDamage(speedReason, flat=int(flatBonus), percent=percentBonus)
-            damageDealt = int((damageDealt + flatBonus) * (1 + percentBonus))
+            damageDealt = (damageDealt + flatBonus) * (1 + percentBonus)
 
         if ability:
             if self._speed > targetEnemy._speed and 'gain_flow_if_faster' in ability.tags:
                 self.gainFlow()
-                console.print(f"[class_tempest]Tempest: {ability.name} outpaces {targetEnemy._name} - gained 1 Flow![/class_tempest]")
+                bus.emit(Narration(f"[class_tempest]Tempest: {ability.name} outpaces {targetEnemy._name} - gained 1 Flow![/class_tempest]"))
             elif self._speed < targetEnemy._speed and 'gain_static_if_slower' in ability.tags:
                 self.gainStatic()
-                console.print(f"[class_tempest]Tempest: {ability.name} is outpaced by {targetEnemy._name} - gained 1 Static![/class_tempest]")
+                bus.emit(Narration(f"[class_tempest]Tempest: {ability.name} is outpaced by {targetEnemy._name} - gained 1 Static![/class_tempest]"))
 
         if self.flow > 0 and 'increased_damage' in self.flowBuffs:
             self._logDamage("Flow", percent=0.05 * self.flow)
-            damageDealt = int(damageDealt * (1 + (0.05 * self.flow)))
+            damageDealt = damageDealt * (1 + (0.05 * self.flow))
 
         if self._ascendancy == 'Alternator':
             if self.alternatorLostPositive and damageType == 'lightning':
                 self._logDamage("Lost Positive (Alternator)", percent=0.4)
-                damageDealt = int(damageDealt * 1.4)
+                damageDealt = damageDealt * 1.4
                 self.alternatorLostPositive = False
             elif self.alternatorLostNegative:
                 self._logDamage("Lost Negative (Alternator)", flat=20)
                 damageDealt += 20
-                heal = int(damageDealt * 0.1)
+                heal = damageDealt * 0.1 # Entity.heal rounds it
                 self.heal(heal, reason="Lost Negative (Alternator)")
                 self.alternatorLostNegative = False
             if self.alternatorNegative > 0:
                 self._logDamage(f"Negative ({self.alternatorNegative} stacks, Alternator)", percent=0.15 * self.alternatorNegative)
-                damageDealt = int(damageDealt * (1 + (0.15 * self.alternatorNegative)))
+                damageDealt = damageDealt * (1 + (0.15 * self.alternatorNegative))
 
         elif self._ascendancy == 'Dervish':
             if self.dervishFleeting > 0:
                 self._logDamage(f"Fleeting ({self.dervishFleeting} stacks, Dervish)", percent=0.1 * self.dervishFleeting)
-                damageDealt = int(damageDealt * (1 + (0.1 * self.dervishFleeting)))
+                damageDealt = damageDealt * (1 + (0.1 * self.dervishFleeting))
 
         elif self._ascendancy == 'Archon' and damageType == 'lightning':
             self._logDamage(f"Current ({self.archonCurrent} stacks, Archon)", percent=0.05 * self.archonCurrent)
-            damageDealt = int(damageDealt * (1 + (0.05 * self.archonCurrent)))
+            damageDealt = damageDealt * (1 + (0.05 * self.archonCurrent))
 
         elif self._ascendancy == 'Ravager' and self.ravagerRelentless > 0 and damageType == 'lightning':
             self._logDamage(f"Relentless ({self.ravagerRelentless} stacks, Ravager)", percent=0.25 * self.ravagerRelentless)
-            damageDealt = int(damageDealt * (1 + (0.25 * self.ravagerRelentless)))
+            damageDealt = damageDealt * (1 + (0.25 * self.ravagerRelentless))
 
-        return damageDealt, damageType
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        return
 
     def onTurnStart(self, combatManager=None):
         if self._ascendancy == 'Alternator':
@@ -554,14 +575,14 @@ class Tempest(Player):
             self._stats['energy_shield'] = min(self.maxEnergyShield, self.energyShield + int(0.02 * self.maxEnergyShield * self.flow))
 
         if self.unleashActivatedLastTurn:
-            self._stats['Temporary']['lifesteal'] -= 5
+            self._tempAdd('lifesteal', -5)
 
             if self._ascendancy == 'Dervish':
-                self._stats['Temporary']['increased_evasion'] -= 30
+                self._tempAdd('increased_evasion', -30)
 
             elif self._ascendancy == 'Ravager':
-                self._stats['Temporary']['lifesteal'] -= 5
-                self._stats['Temporary']['resistance_penetration'] -= 10
+                self._tempAdd('lifesteal', -5)
+                self._tempAdd('resistance_penetration', -10)
 
         super().onTurnStart(combatManager)
 
@@ -569,29 +590,8 @@ class Tempest(Player):
         critHeal = min(30, self.critHits) / 100
         heal = int(self._maxHealth * critHeal)
         self.heal(heal, False)
-        console.print(f"[class_tempest]Tempest: You landed {self.critHits} critical hits this combat. Healed for {critHeal * 100:.0f}% Max HP ({heal})[/class_tempest]")
+        bus.emit(Narration(f"[class_tempest]Tempest: You landed {self.critHits} critical hits this combat. Healed for {critHeal * 100:.0f}% Max HP ({heal})[/class_tempest]"))
 
-        self.static = 0
-        self.flow = 0
-        self.unleashActivatedLastTurn = False
-        self.critHits = 0
-        self._tempestCritBuff = None
-
-        self.alternatorFlip = False
-        self.alternatorCrits = 0
-        self.alternatorNonCrits = 0
-        self.alternatorPositive = 0
-        self.alternatorLostPositive = False
-        self.alternatorNegative = 0
-        self.alternatorLostNegative = False
-        self.dervishFleeting = 0
-        self.dervishCritGained = 0
-        self.ravagerFlurry = 0
-        self.ravagerRelentless = 0
-        self.archonCurrent = 0
-        self.archonSpark = 0
-        self.mirageDamage = 0
-        self.mirageEsLastTurn = False
 
         super().onCombatEnd()
 
@@ -639,9 +639,7 @@ class Tempest(Player):
     def _removeOldAscendancy(self):
         self.staticBuffs = {'damage_reduction': 2, 'speed': -0.02}
         self.flowBuffs = {'increased_damage': 0.05, 'speed': 0.02}
-        delta = self.ASCENDANCY_DELTAS.get(self._ascendancy)
-        if delta:
-            self._applyStatDelta(delta, sign=-1)
+        super()._removeOldAscendancy()
         return True
 
     def updateAscendancy(self, ascendancy):
@@ -649,7 +647,7 @@ class Tempest(Player):
             return
         self._ascendancy = ascendancy
         self.ascendancyDescription = TEMPEST_DESCRIPTIONS[ascendancy]
-        self._applyStatDelta(self.ASCENDANCY_DELTAS[ascendancy], sign=1)
+        self._applyAscendancy(ascendancy)
         if ascendancy == 'Dervish':
             self.staticBuffs.pop('damage_reduction')
             self.staticBuffs['increased_evasion'] = 2

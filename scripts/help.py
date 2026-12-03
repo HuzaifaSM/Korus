@@ -2,6 +2,7 @@ from typing import List, Dict, Optional, Tuple
 from .styles import (
     clearScreen, printHeader, console, printWarning, pause, checkGlobalCommand
 )
+from scripts.input.inputProvider import ask
 
 HELP_TOPICS: List[Dict] = [
     # -- Combat -- #
@@ -1099,7 +1100,7 @@ class Help:
             console.print("[dim]6.[/dim] [blue]Difficulty & Progression[/blue]")
             console.print("\n[dim]Type a word or phrase to search all Help topics.[/dim]")
 
-            choice = console.input("\n[cyan]Choose topic:\n> [/cyan]").strip()
+            choice = ask("\n[cyan]Choose topic:\n> [/cyan]").strip()
             checkGlobalCommand(choice)
 
             if choice == '0':
@@ -1145,7 +1146,7 @@ class Help:
                 console.print(f"[dim]{i}.[/dim] {label}")
             console.print("\n[dim]Type a word or phrase to search all Help topics.[/dim]")
 
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
 
             if choice == '0':
@@ -1182,7 +1183,7 @@ class Help:
                     categoryStr = " > ".join(t['category'])
                     console.print(f"[dim]{i}.[/dim] {t['title']} [dim]({categoryStr})[/dim]")
 
-            newQuery = console.input(
+            newQuery = ask(
                 "\n[cyan]Type a number to view, a new phrase to search again, or 0 to return:\n> [/cyan]"
             ).strip()
             checkGlobalCommand(newQuery)

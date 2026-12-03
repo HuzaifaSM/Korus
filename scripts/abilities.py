@@ -3,6 +3,11 @@ from copy import deepcopy
 from typing import Optional, List, Dict, Any, Tuple
 import random
 from .styles import console
+from .paths import rootPath
+from .events.bus import bus
+from .events.events import Narration
+from .hit import Hit
+from .items.marketEffects import staminaCostMultiplier, shieldGenerationMultiplier, slowMultiplier
 
 #=========================================================================================#
 
@@ -36,12 +41,23 @@ class Ability:
         self.description = description
 
     # -- true values -- #
-    def calculateDamage(self, playerDamage: int) -> int:
-        return max(0 ,int(self.baseDamage + (playerDamage * self.damageScaling)))
+    def calculateDamage(self, playerDamage: int) -> float:
+        """Unrounded on purpose: damage stays a decimal until it is dealt (see mathUtils.roundHalfUp)"""
+        return max(0, self.baseDamage + (playerDamage * self.damageScaling))
 
     def calculateHeal(self, playerMaxHp: int) -> int:
         return max(0, int(self.healBase + (playerMaxHp * self.healPercent)))
-    
+
+    # -- the enemy AI treats every ability alike, and enemies can hold a player-style Ability (granted by a mythic item) -- #
+    # -- so these mirror EnemyAbility. Without them such an enemy crashed the AI the moment it built its action list -- #
+    @property
+    def isDamaging(self) -> bool:
+        return self.baseDamage > 0 or self.damageScaling > 0
+
+    def spawnedConsumableHeal(self) -> Optional[int]:
+        """Returns heal amount if the ability spawns a consumable, else None"""
+        return self.effects.get('self', {}).get('spawn_consumable', {}).get('heal')
+
     # -- resources -- #
     def canUse(self, player) -> Tuple[bool, str]:
         if self.cooldown > 0:
@@ -201,6 +217,9 @@ def _findMaxAttr(player, attr: str) -> Optional[str]:
 
 def _resolveResourceAmount(player, resource: str, amount) -> int:
     if not isinstance(amount, dict):
+        if resource == 'stamina':
+            multiplier = staminaCostMultiplier(player)
+            return int(amount * multiplier) if multiplier != 1.0 else amount
         return amount
     if 'damage_type' not in amount:
         return int(amount.get('amount', 0))
@@ -237,6 +256,7 @@ class StatusEffect:
         self.effectType = effectType
         self.turns = turns
         self.attacker = attacker
+        self.lethalHit: Optional[Hit] = None # set if this effect's damage killed its target
         self.target = target
         self.applied = False
         self.data = kwargs
@@ -255,20 +275,22 @@ class StatusEffect:
     def _applySecondaryEffect(self, inverse: bool = False):
         mult = 1 if not inverse else -1
         if self.name == 'bleed':
-            self.target._stats['Temporary']['speed'] -= self.data['speedReduction'] * mult
+            self.target._tempAdd('speed', -(self.data['speedReduction'] * mult))
         elif self.name == 'poison':
-            self.target._stats['Temporary']['healing_magnitude'] -= self.data['healingReduction'] * mult
+            self.target._tempAdd('healing_magnitude', -(self.data['healingReduction'] * mult))
         elif self.name in ['stun', 'freeze']:
-            self.target._stats['Temporary']['stun_avoidance'] += self.data['grantsAvoidance'] * mult
+            self.target._tempAdd('stun_avoidance', self.data['grantsAvoidance'] * mult)
         elif self.name in ['chill', 'slow']:
-            self.target._stats['Temporary']['speed'] -= self.data['amount'] * mult
+            if not inverse:
+                self.data['_appliedSlow'] = self.data['amount'] * slowMultiplier(self.target) # fixed now, so removing it later undoes exactly what was applied
+            self.target._tempAdd('speed', -(self.data.get('_appliedSlow', self.data['amount']) * mult))
         elif self.name == 'daze':
-            self.target._stats['Temporary']['speed'] -= self.data['speedReduction'] * mult
+            self.target._tempAdd('speed', -(self.data['speedReduction'] * mult))
         elif self.name == 'haste':
-            self.target._stats['Temporary']['speed'] += self.data['speedBonus'] * mult
+            self.target._tempAdd('speed', self.data['speedBonus'] * mult)
         elif self.name == 'shield_generation':
             if not inverse:
-                amount = int(self.attacker._maxHealth * self.data.get('shieldAmount', 0))
+                amount = int(self.attacker._maxHealth * self.data.get('shieldAmount', 0) * shieldGenerationMultiplier(self.attacker))
                 self.data['_grantedShield'] = amount
                 self.target._shield += amount
             else:
@@ -287,8 +309,12 @@ class StatusEffect:
             if self.target.className == 'Rogue' and self.target._ascendancy == 'Shadow' and self.name == 'poison':
                 damage //= 2
 
-            self.target.damage(damage, damageType)
-            console.print(f" - [dot]{self.name}[/dot] deals [damage]{damage}[/damage] damage")
+            if not self.target._isDead:
+                hit = Hit.single(damage, damageType or 'physical', attacker=self.attacker, target=self.target, tags={'dot'})
+                self.target.takeHit(hit)
+                bus.emit(Narration(f" - [dot]{self.name}[/dot] deals [damage]{damage}[/damage] damage"))
+                if self.target._isDead:
+                    self.lethalHit = hit # the combat manager credits the kill to whoever applied this
 
         elif self.name == 'regeneration':
             healAmount = self.data.get('healFlatPerTurn', 0) + int(self.attacker._maxHealth * self.data.get('healPercentPerTurn', 0))
@@ -472,7 +498,7 @@ def _buildAbilityTree(abilityName: str, abilityData: Dict) -> AbilityTree:
     return AbilityTree(baseData, evolutions)
 
 def loadAbilities() -> Dict[str, Dict[str, Dict]]:
-    with open('scripts/player_classes/abilities.json', 'r') as f:
+    with open(rootPath('scripts', 'player_classes', 'abilities.json'), 'r') as f:
         data: Dict[str, Any] = load(f)
 
     classAbilities = {}
@@ -626,8 +652,9 @@ class EnemyAbility:
         self.effects = effects
         self.description = description
 
-    def calculateDamage(self, enemyBaseDamage: int) -> int:
-        return int(self.baseDamage + (enemyBaseDamage * self.damageScaling))
+    def calculateDamage(self, enemyBaseDamage: int) -> float:
+        """Unrounded on purpose: damage stays a decimal until it is dealt (see mathUtils.roundHalfUp)"""
+        return self.baseDamage + (enemyBaseDamage * self.damageScaling)
 
     def canUse(self, enemy=None) -> Tuple[bool, str]:
         if self.cooldown > 0:
@@ -663,7 +690,7 @@ def _buildEnemyAbility(data: Dict) -> EnemyAbility:
 
 def loadEnemyAbilities() -> Dict[str, Dict[str, Dict[str, EnemyAbility]]]:
     """Returns {className: {'base'|subclassName: {abilityName: EnemyAbility}}} for 'attacker'/'support'"""
-    with open('scripts/enemies/enemyAbilities.json', 'r') as f:
+    with open(rootPath('scripts', 'enemies', 'enemyAbilities.json'), 'r') as f:
         data = load(f)
     return {
         className: {
@@ -678,7 +705,7 @@ def loadEnemyAbilities() -> Dict[str, Dict[str, Dict[str, EnemyAbility]]]:
     }
 
 def loadEnemyAffixAbilities() -> Dict[str, EnemyAbility]:
-    with open('scripts/enemies/enemyAbilities.json', 'r') as f:
+    with open(rootPath('scripts', 'enemies', 'enemyAbilities.json'), 'r') as f:
         data = load(f)
     return {
         abilityName: _buildEnemyAbility(abilityData)
@@ -689,7 +716,7 @@ ENEMY_ABILITIES: Dict[str, Dict[str, Dict[str, EnemyAbility]]] = loadEnemyAbilit
 ENEMY_AFFIX_ABILITIES: Dict[str, EnemyAbility] = loadEnemyAffixAbilities()
 
 def loadMythicAbilities() -> Dict[str, Ability]:
-    with open('scripts/items/data/mythicAbilities.json', 'r') as f:
+    with open(rootPath('scripts', 'items', 'data', 'mythicAbilities.json'), 'r') as f:
         data = load(f)
     return {
         abilityKey: _buildAbilityFromData(abilityData)
@@ -699,7 +726,7 @@ def loadMythicAbilities() -> Dict[str, Ability]:
 MYTHIC_GRANTED_ABILITIES: Dict[str, Ability] = loadMythicAbilities()
 
 def loadSoulboundAbilities() -> Dict[str, Ability]:
-    with open('scripts/items/data/soulboundAbilities.json', 'r') as f:
+    with open(rootPath('scripts', 'items', 'data', 'soulboundAbilities.json'), 'r') as f:
         data = load(f)
     return {
         abilityKey: _buildAbilityFromData(abilityData)

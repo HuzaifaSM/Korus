@@ -4,7 +4,10 @@ from scripts.styles import (
     console, clearScreen, printHeader, printSeparator,
     pause, printWarning, printError, printSuccess, checkGlobalCommand
 )
+from scripts.events.bus import bus
+from scripts.events.worldEvents import AscendancyChosen
 from time import sleep
+from scripts.input.inputProvider import ask
 
 class Shrine(Station):
     """
@@ -68,7 +71,7 @@ class Shrine(Station):
                 grammar = "an" if asc[0].lower() in ['a', 'e', 'i', 'o', 'u'] else "a"
                 console.print(f"[dim]{i}.[/dim] [class_{playerClass}]Become {grammar}[/class_{playerClass}] [asc_{asc.lower()}]{asc}[/asc_{asc.lower()}]")
 
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             validChoices = range(1, len(ascendancies) + 1)
 
             try:
@@ -82,9 +85,7 @@ class Shrine(Station):
                             if self.player.updateAscendancy(chosen):
                                 grammar = "an" if chosen[0].lower() in ['a', 'e', 'i', 'o', 'u'] else "a"
                                 printSuccess(f"You have successfully ascended into {grammar} [asc_{chosen.lower()}]{chosen}[/asc_{chosen.lower()}]")
-                                questBoard = getattr(self.player, '_questBoard', None)
-                                if questBoard is not None:
-                                    questBoard.notifyEvent('ascendancy_chosen')
+                                bus.emit(AscendancyChosen(self.player))
                             else:
                                 printError(f"You were unable to ascend at this time.")
                             pause()
@@ -121,7 +122,7 @@ class Shrine(Station):
                 console.print("[dim]2.[/dim] Increased Max Level")
             console.print("[dim]9.[/dim] Upgrade Shrine")
 
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
 
             try:

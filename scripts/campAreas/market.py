@@ -4,12 +4,16 @@ import datetime
 from .station import Station
 from ..items.items import ItemRarity, RESOURCES, RARITY_SERIALS
 from ..items.equipment import Equipment
+from ..items.equipmentFactory import EquipmentFactory
 from ..styles import (
     console, clearScreen, printHeader, printSeparator,
     pause, printWarning, printError, printSuccess, printInfo, checkGlobalCommand
 )
 from ..runeDrops import rollGuaranteedRunes, getRuneObject, getRuneDetails, calculateRunePrice
 from ..difficulty import getActiveDifficulty
+from ..events.bus import bus
+from ..events.worldEvents import BlackMarketPurchase
+from scripts.input.inputProvider import ask
 
 class Market(Station):
     # Buy/sell items and equipment
@@ -152,7 +156,7 @@ class Market(Station):
             slot = random.choice(self.EQUIPMENT_SLOTS)
             possibleRarities = self.EQUIPMENT_RARITY_CHANCES.get(self.level, [ItemRarity.COMMON, ItemRarity.UNCOMMON])
             rarity = random.choice(possibleRarities)
-            equipment = Equipment._generateEquipmentPiece(equipLevel, slot, rarity, self.player.className, self.player._name, market=True)
+            equipment = EquipmentFactory.create(equipLevel, slot, rarity, self.player.className, self.player._name, market=True)
             price = int(((random.uniform(1, 5) * equipment.value) * (1 + equipLevel // 10) + 1000) * economyMultiplier)
             self.stock[equipment.name] = (1, price, equipment)
 
@@ -161,7 +165,7 @@ class Market(Station):
             equipLevel = self.player._level + random.randint(1, 1 + self.level * 3)
             possibleRarities = self.EQUIPMENT_RARITY_CHANCES.get(self.level, [ItemRarity.COMMON, ItemRarity.UNCOMMON])
             rolledRarity = self._bumpRarityTier(random.choice(possibleRarities))
-            equipment = Equipment._generateEquipmentPiece(equipLevel, self.commission, rolledRarity, self.player.className, self.player._name, market=True)
+            equipment = EquipmentFactory.create(equipLevel, self.commission, rolledRarity, self.player.className, self.player._name, market=True)
             price = int(((random.uniform(1, 5) * equipment.value) * (1 + equipLevel // 10) + 1000) * economyMultiplier)
             self.stock[equipment.name] = (1, price, equipment)
             self.commission = None
@@ -195,10 +199,10 @@ class Market(Station):
                 slot = random.choice(self.EQUIPMENT_SLOTS)
                 rarityStr = random.choice(rarityPool)
                 if rarityStr == 'blank':
-                    equipment = Equipment._generateBlankEquipmentPiece(equipLevel, slot, self.player.className, self.player._name)
+                    equipment = EquipmentFactory.createBlank(equipLevel, slot, self.player.className, self.player._name)
                 else:
                     rarity = RARITY_SERIALS[rarityStr]
-                    equipment = Equipment._generateEquipmentPiece(
+                    equipment = EquipmentFactory.create(
                         equipLevel, slot, rarity, self.player.className, self.player._name,
                         market=True, marketAffixChance=marketAffixChance, nonMarketTierBoost=tierBoost
                     )
@@ -223,7 +227,7 @@ class Market(Station):
             return
         cost = self.level * 5
         console.print(f"\n[bold]Force Market Restock for {cost} Trade Vouchers?[/bold]")
-        confirm = console.input("\n[cyan]Confirm? (y/n):\n> [/cyan]").strip().lower()
+        confirm = ask("\n[cyan]Confirm? (y/n):\n> [/cyan]").strip().lower()
         if confirm == 'y':
             if self.tradeVouchers >= cost:
                 self.tradeVouchers -= cost
@@ -253,7 +257,7 @@ class Market(Station):
                 console.print("[dim]6.[/dim] Black Market")
             console.print("[dim]9.[/dim] Upgrade Market")
 
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
 
             try:
@@ -318,7 +322,7 @@ class Market(Station):
             if self.level >= 1:
                 prompt += ", 'h<#>' to haggle a piece of equipment's price down"
             prompt += "):\n> [/cyan]"
-            choice = console.input(prompt).strip()
+            choice = ask(prompt).strip()
             try:
                 if choice == '0':
                     return
@@ -339,7 +343,7 @@ class Market(Station):
                         equipment = None
 
                     if not equipment:
-                        amount = console.input(f"[bold]How many? (max {quantity}):[/bold]\n[cyan]> [/cyan]").strip()
+                        amount = ask(f"[bold]How many? (max {quantity}):[/bold]\n[cyan]> [/cyan]").strip()
                         amount = int(amount)
                     else:
                         amount = 1
@@ -408,7 +412,7 @@ class Market(Station):
 
         quantity, price, equipment = itemData
         console.print(f"\n[bold]Spend {cost} Trade Vouchers to haggle over {equipment.name}'s price? (y/n)[/bold]")
-        confirm = console.input("[cyan]> [/cyan]").strip().lower()
+        confirm = ask("[cyan]> [/cyan]").strip().lower()
         if confirm != 'y':
             return
 
@@ -442,7 +446,7 @@ class Market(Station):
         for i, (r, qty) in enumerate(ownedTradeable, 1):
             console.print(f"  [cyan]{i}.[/cyan] {r.title()} x{qty}")
 
-        choice = console.input("\n[cyan]Convert which resource? (0 to cancel):\n> [/cyan]").strip()
+        choice = ask("\n[cyan]Convert which resource? (0 to cancel):\n> [/cyan]").strip()
         try:
             index = int(choice) - 1
         except ValueError:
@@ -462,7 +466,7 @@ class Market(Station):
         for i, r in enumerate(otherResources, 1):
             console.print(f"  [cyan]{i}.[/cyan] {r.title()}")
 
-        choice = console.input("\n[cyan]Convert into which resource? (0 to cancel):\n> [/cyan]").strip()
+        choice = ask("\n[cyan]Convert into which resource? (0 to cancel):\n> [/cyan]").strip()
         try:
             index = int(choice) - 1
         except ValueError:
@@ -477,7 +481,7 @@ class Market(Station):
             return
         toResource = otherResources[index]
 
-        amount = console.input(f"\n[bold]How many {fromResource.title()} to convert? (max {available}):[/bold]\n[cyan]> [/cyan]").strip()
+        amount = ask(f"\n[bold]How many {fromResource.title()} to convert? (max {available}):[/bold]\n[cyan]> [/cyan]").strip()
         try:
             amount = int(amount)
         except ValueError:
@@ -491,7 +495,7 @@ class Market(Station):
 
         fee = max(5, amount * 2)
         console.print(f"\n[bold]Convert {amount}x {fromResource.title()} into {amount}x {toResource.title()} for {fee}g? (y/n)[/bold]")
-        confirm = console.input("[cyan]> [/cyan]").strip().lower()
+        confirm = ask("[cyan]> [/cyan]").strip().lower()
         if confirm == 'y':
             if self.player._gold < fee:
                 printWarning(f"Need {fee}g! (Current: {self.player._gold}g)")
@@ -520,7 +524,7 @@ class Market(Station):
         for i, slot in enumerate(self.EQUIPMENT_SLOTS, 1):
             console.print(f"  [cyan]{i}.[/cyan] {slot.title()}")
 
-        choice = console.input("\n[cyan]Commission which slot? (0 to cancel):\n> [/cyan]").strip()
+        choice = ask("\n[cyan]Commission which slot? (0 to cancel):\n> [/cyan]").strip()
         try:
             index = int(choice) - 1
         except ValueError:
@@ -539,7 +543,7 @@ class Market(Station):
         goldCost = self.COMMISSION_GOLD_COST_PER_LEVEL * self.level
 
         console.print(f"\n[bold]Commission a {slot.title()} for {voucherCost} Trade Vouchers and {goldCost}g? (y/n)[/bold]")
-        confirm = console.input("[cyan]> [/cyan]").strip().lower()
+        confirm = ask("[cyan]> [/cyan]").strip().lower()
         if confirm == 'y':
             if self.tradeVouchers < voucherCost:
                 printWarning(f"Need {voucherCost} Trade Vouchers! (Current: {self.tradeVouchers})")
@@ -574,7 +578,7 @@ class Market(Station):
             for i, (name, (goldPrice, runeValueNeeded, equipment)) in enumerate(stockList, 1):
                 console.print(f"  [cyan]{i}.[/cyan] [dim]{goldPrice}g + {runeValueNeeded} Rune Value\n{equipment}")
 
-            choice = console.input("\n[cyan]Choose item to buy (0 to cancel):\n> [/cyan]").strip()
+            choice = ask("\n[cyan]Choose item to buy (0 to cancel):\n> [/cyan]").strip()
             try:
                 if choice == '0':
                     return
@@ -622,7 +626,7 @@ class Market(Station):
                 perUnitValue = 100 / rune.dropWeight
                 console.print(f"  [cyan]{i}.[/cyan] {rune.name} x{remaining} available [dim](weight {rune.dropWeight}, {perUnitValue:.1f} value each)[/dim]")
 
-            choice = console.input("\n[cyan]Offer which rune? (0 to cancel):\n> [/cyan]").strip()
+            choice = ask("\n[cyan]Offer which rune? (0 to cancel):\n> [/cyan]").strip()
             try:
                 if choice == '0':
                     printWarning("Cancelled.")
@@ -642,7 +646,7 @@ class Market(Station):
                 printWarning("None of that rune left to offer.")
                 continue
 
-            amountStr = console.input(f"[bold]How many {rune.name}? (max {remaining}):[/bold]\n[cyan]> [/cyan]").strip()
+            amountStr = ask(f"[bold]How many {rune.name}? (max {remaining}):[/bold]\n[cyan]> [/cyan]").strip()
             try:
                 amount = int(amountStr)
             except ValueError:
@@ -656,7 +660,7 @@ class Market(Station):
             totalValue += amount * (100 / rune.dropWeight)
 
         console.print(f"\n[bold]Finalise purchase of {equipment.name} for {goldPrice}g + the offered runes? (y/n)[/bold]")
-        confirm = console.input("[cyan]> [/cyan]").strip().lower()
+        confirm = ask("[cyan]> [/cyan]").strip().lower()
         if confirm != 'y':
             printWarning("Cancelled.")
             pause()
@@ -667,9 +671,7 @@ class Market(Station):
             category, runeType = runeKey.split('_', 1)
             self.player.removeRune(category, runeType, amount)
         self.player.addEquipmentToStorage(equipment)
-        questBoard = getattr(self.player, '_questBoard', None)
-        if questBoard is not None:
-            questBoard.notifyEvent('black_market_purchase', rarity=equipment.rarity.value)
+        bus.emit(BlackMarketPurchase(self.player, equipment.rarity.value))
         del self.blackMarketStock[key]
         printSuccess(f"\nAcquired {equipment.name} from the Black Market!")
         pause()
@@ -682,7 +684,7 @@ class Market(Station):
         console.print("[red1]2. Equipment[/red1]")
         console.print("[gold]3. Buyback Recently Sold[/gold]")
         console.print("[dim]0. Cancel[/dim]")
-        choice = console.input("\n> ").strip()
+        choice = ask("\n> ").strip()
 
         try:
             choice = int(choice)
@@ -707,7 +709,7 @@ class Market(Station):
             if resource in RESOURCES:
                 value = RESOURCES[resource].value
                 console.print(f"  [cyan]{i}.[/cyan] {resource} x{quantity} - [dim]{value}g/each[/dim]")
-        choice = console.input("\n[cyan]Choose resource to sell (0 to cancel):\n> [/cyan]").strip()
+        choice = ask("\n[cyan]Choose resource to sell (0 to cancel):\n> [/cyan]").strip()
         try:
             index = int(choice) - 1
             if 0 <= index < len(resourceList):
@@ -718,7 +720,7 @@ class Market(Station):
                     pause()
                     return
 
-                amount = console.input(f"[bold]How many? (max {quantity}):[/bold]\n[cyan]> [/cyan]").strip()
+                amount = ask(f"[bold]How many? (max {quantity}):[/bold]\n[cyan]> [/cyan]").strip()
                 amount = int(amount)
 
                 if amount <= 0 or amount > quantity:
@@ -745,13 +747,13 @@ class Market(Station):
         for i, (location, equip) in enumerate(allEq, 1):
             value = equip.value
             console.print(f"  [cyan]{i}.[/cyan] {location} {equip.name} - [gold]{value}g[/gold]")
-        choice = console.input("\n[cyan]Choose equipment to sell (0 to cancel):[/cyan]\n[dim red]'all' to sell everything in inventory (exlcuding epic and legendary) | 'all2' to sell EVERYTHING[/dim red]:\n> ").strip()
+        choice = ask("\n[cyan]Choose equipment to sell (0 to cancel):[/cyan]\n[dim red]'all' to sell everything in inventory (exlcuding epic and legendary) | 'all2' to sell EVERYTHING[/dim red]:\n> ").strip()
         if choice.lower() == 'all':
             totalValue = 0
             for _, equip in allEq:
                 if equip.rarity.value not in ['epic', 'legendary']:
                     totalValue += min(5000, max(100, equip.value // 10))
-            confirm = console.input(f"\n[bold]Sell all items in equipment inventory for {totalValue}g? (y/n):\n> ").strip().lower()
+            confirm = ask(f"\n[bold]Sell all items in equipment inventory for {totalValue}g? (y/n):\n> ").strip().lower()
             if confirm == 'y':
                 self.player._gold += totalValue
                 self.player._equipmentStorage = [e for e in self.player._equipmentStorage if e.rarity.value in ['epic', 'legendary', 'unqiue']]
@@ -760,7 +762,7 @@ class Market(Station):
             totalValue = 0
             for _, equip in allEq:
                 totalValue += min(5000, max(100, equip.value // 10))
-            confirm = console.input(f"\n[bold]Sell ALL items in equipment inventory for {totalValue}g? (y/n):\n> ").strip().lower()
+            confirm = ask(f"\n[bold]Sell ALL items in equipment inventory for {totalValue}g? (y/n):\n> ").strip().lower()
             if confirm == 'y':
                 self.player._gold += totalValue
                 self.player._equipmentStorage = []
@@ -770,7 +772,7 @@ class Market(Station):
             if 0 <= index < len(allEq):
                 location, equip = allEq[index]
 
-                confirm = console.input(f"\n[bold]Sell {equip.name} for {equip.value}g? (y/n):[/bold]\n[cyan]> [/cyan]").strip().lower()
+                confirm = ask(f"\n[bold]Sell {equip.name} for {equip.value}g? (y/n):[/bold]\n[cyan]> [/cyan]").strip().lower()
                 if confirm == 'y':
                     # Remove from storage
                     self.player._equipmentStorage.remove(equip)
@@ -792,12 +794,12 @@ class Market(Station):
         console.print("\n[gold]Recently Sold:[/gold]")
         for i, (equip, soldPrice) in enumerate(self.recentlySold, 1):
             console.print(f"  [cyan]{i}.[/cyan] [dim]{soldPrice}g\n{equip}")
-        choice = console.input("\n[cyan]Choose equipment to buy back (0 to cancel):\n> [/cyan]").strip()
+        choice = ask("\n[cyan]Choose equipment to buy back (0 to cancel):\n> [/cyan]").strip()
         try:
             index = int(choice) - 1
             if 0 <= index < len(self.recentlySold):
                 equip, soldPrice = self.recentlySold[index]
-                confirm = console.input(f"\n[bold]Buy back {equip.name} for {soldPrice}g? (y/n):[/bold]\n[cyan]> [/cyan]").strip().lower()
+                confirm = ask(f"\n[bold]Buy back {equip.name} for {soldPrice}g? (y/n):[/bold]\n[cyan]> [/cyan]").strip().lower()
                 if confirm == 'y':
                     if self.player._gold >= soldPrice:
                         self.player._gold -= soldPrice

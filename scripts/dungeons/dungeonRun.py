@@ -4,6 +4,9 @@ from ..styles import console, clearScreen, printHeader, printSeparator, pause, p
 from .mapGraph import DungeonMapGraph, RoomType
 from .modifiers import rollDungeonModifiers, aggregateEffects
 from .rooms import combatRoom, bossRoom, restRoom, merchantRoom, treasureRoom, eventRoom
+from ..events.bus import bus
+from ..events.events import Narration
+from scripts.input.inputProvider import ask
 
 # graph width/path-count scale with tier - higher tier dungeons are wider (more choice per floor)
 WIDTH_BY_TIER = {1: 4, 2: 4, 3: 5, 4: 5, 5: 6}
@@ -25,10 +28,10 @@ class DungeonRun:
 
     def _showModifiers(self):
         printSeparator()
-        console.print("[gold1]Dungeon Modifiers:[/gold1]")
+        bus.emit(Narration("[gold1]Dungeon Modifiers:[/gold1]"))
         for mod in self.modifiers:
             colour = 'success' if mod.modType == 'positive' else 'warning'
-            console.print(f"  [{colour}]- {mod.description}[/{colour}]")
+            bus.emit(Narration(f"  [{colour}]- {mod.description}[/{colour}]"))
         printSeparator()
 
     def _chooseStart(self) -> str:
@@ -36,12 +39,12 @@ class DungeonRun:
         printHeader(f"{self.dungeonMap.name} - Entrance")
         self._showModifiers()
         console.print(self.graph.render())
-        console.print("\n[cyan]Choose your entrance:[/cyan]")
+        bus.emit(Narration("\n[cyan]Choose your entrance:[/cyan]"))
         for i, nodeId in enumerate(self.graph.startNodeIds, 1):
-            console.print(f"  [dim]{i}.[/dim] {self.graph.nodes[nodeId].roomType.value.title()}")
+            bus.emit(Narration(f"  [dim]{i}.[/dim] {self.graph.nodes[nodeId].roomType.value.title()}"))
 
         while True:
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             try:
                 index = int(choice) - 1
                 if 0 <= index < len(self.graph.startNodeIds):
@@ -54,13 +57,13 @@ class DungeonRun:
         clearScreen()
         printHeader(self.dungeonMap.name)
         console.print(self.graph.render(currentNodeId=node.id))
-        console.print("\n[cyan]Where next?[/cyan]")
+        bus.emit(Narration("\n[cyan]Where next?[/cyan]"))
         for i, nodeId in enumerate(node.connections, 1):
-            console.print(f"  [dim]{i}.[/dim] {self.graph.nodes[nodeId].roomType.value.title()}")
-        console.print("  [dim]0.[/dim] [red]Retreat[/red] [dim](banks everything earned so far - this map is spent either way)[/dim]")
+            bus.emit(Narration(f"  [dim]{i}.[/dim] {self.graph.nodes[nodeId].roomType.value.title()}"))
+        bus.emit(Narration("  [dim]0.[/dim] [red]Retreat[/red] [dim](banks everything earned so far - this map is spent either way)[/dim]"))
 
         while True:
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             try:
                 choice = int(choice)
             except ValueError:
@@ -117,5 +120,5 @@ class DungeonRun:
         else:
             printHeader("Retreated")
             printSuccess("You made it out with everything you found along the way.")
-        console.print("[dim]This map has been consumed.[/dim]")
+        bus.emit(Narration("[dim]This map has been consumed.[/dim]"))
         pause()

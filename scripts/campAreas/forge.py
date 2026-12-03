@@ -3,19 +3,22 @@ from .station import Station
 import random
 from scripts.items.items import ItemRarity, rollRarity, RARITY_SERIALS
 from scripts.items.equipment import Equipment
+from scripts.items.equipmentFactory import EquipmentFactory
 from scripts.styles import (
     console, clearScreen, printHeader, printSeparator,
     pause, printWarning, printError, printSuccess, formatRarity,
     Panel, checkGlobalCommand, createEquipmentStoragePages, stepPage
 )
 from scripts.runeDrops import getRuneObject, rollGuaranteedRunes
-from scripts.korusFeedClient import reportItem
+from scripts.events.bus import bus
+from scripts.events.worldEvents import RuneUsed, ItemChanged
 from scripts.crafting.base import CraftOutcome, CraftResult, CraftingItem
 from scripts.difficulty import getActiveDifficulty
 from rich.columns import Columns
 from rich.table import Table
 from rich import box
 from copy import deepcopy
+from scripts.input.inputProvider import ask
 
 class Forge(Station):
     """
@@ -156,7 +159,7 @@ class Forge(Station):
                 console.print("[dim]5.[/dim] Vaporise Equipment")
             console.print("[dim]9.[/dim] Upgrade Forge")
 
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
 
             try:
@@ -195,7 +198,7 @@ class Forge(Station):
             for i, slot in enumerate(slots, 1):
                 console.print(f"  [cyan]{i}.[/cyan] {slot.capitalize()}")
 
-            choice = console.input("\n[cyan]Choose slot (0 to cancel):\n>[/cyan] ").strip()
+            choice = ask("\n[cyan]Choose slot (0 to cancel):\n>[/cyan] ").strip()
             try:
                 index = int(choice) - 1
                 if 0 <= index < len(slots):
@@ -237,7 +240,7 @@ class Forge(Station):
                 rarity = r
                 break
         # generate equipment
-        equipment = Equipment._generateEquipmentPiece(self.player._level, slot, rarity, self.player.className, self.player._name)
+        equipment = EquipmentFactory.create(self.player._level, slot, rarity, self.player.className, self.player._name)
         self.blueprints -= blueprintCost
         console.print(f"\n[success]Crafted:[/success] {formatRarity(equipment.name, equipment.rarity.value)}")
         console.print(f"    [dim]{equipment}[/dim]")
@@ -265,7 +268,7 @@ class Forge(Station):
             durabilityPct = round(equip.durability / equip.maxDurability * 100, 2)
             console.print(f"  [cyan]{i}.[/cyan] {location} {equip.name}")
             console.print(f"    [dim]Durability: {equip.durability} / {equip.maxDurability} ({durabilityPct})[/dim]")
-        choice = console.input("\n[cyan]Choose equipment to repair (0 to cancel):\n> [/cyan]").strip()
+        choice = ask("\n[cyan]Choose equipment to repair (0 to cancel):\n> [/cyan]").strip()
         try:
             index = int(choice) - 1
             if 0 <= index < len(allEquipment):
@@ -298,7 +301,7 @@ class Forge(Station):
                 console.print("\n[yellow]Repair cost:[/yellow]")
                 console.print(f"[resource]Fuel: {fuelCost}[/resource]\n")
                 console.print(resStr)
-                confirm = console.input("[cyan]Confirm repair? (y/n)\n> [/cyan]").strip().lower()
+                confirm = ask("[cyan]Confirm repair? (y/n)\n> [/cyan]").strip().lower()
                 if confirm == 'y':
                     if self.fuel >= fuelCost:
                         affordable = True
@@ -363,7 +366,7 @@ class Forge(Station):
                 console.print("  [dim]N.[/dim] Next Rune Page")
                 console.print("  [dim]P.[/dim] Previous Rune Page")
 
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
 
             if choice.lstrip('-').isdigit():
@@ -390,13 +393,13 @@ class Forge(Station):
 
                 console.print(f"\n[yellow]Applying:[/yellow] {rune.name}")
                 console.print(f"[cyan]Effect:[/cyan] [dim]{rune.description}[/dim]")
-                confirm = console.input("\n[cyan]Confirm? (y/n):\n>[/cyan] ").strip().lower()
+                confirm = ask("\n[cyan]Confirm? (y/n):\n>[/cyan] ").strip().lower()
 
                 if confirm == 'y':
                     if self.currentItem.foresighted:
                         if any(n in rune.name.lower() for n in self._IGNORES_FORESIGHT):
                             printWarning(f"{rune.name} ignores Foresight! Apply? This will not consume foresight. (Y/N)")
-                            conf = console.input("[cyan]>[/cyan] ").strip().lower()
+                            conf = ask("[cyan]>[/cyan] ").strip().lower()
                             if conf == 'y':
                                 isEquipped = self.currentItem in self.player._equipment.values()
                                 if isEquipped:
@@ -405,7 +408,7 @@ class Forge(Station):
                                 result = rune.apply(self.currentItem, self.player)
                                 outcome = result.outcome
                                 self._invalidateRunePages()
-                                reportItem(self.currentItem, self.player._name, event=f"Applied {rune.name}:\n{result.message}")
+                                bus.emit(ItemChanged(self.currentItem, self.player._name, f"Applied {rune.name}:\n{result.message}"))
 
                                 if isEquipped:
                                     self.player._grantMythicAbilities(self.currentItem)
@@ -421,7 +424,7 @@ class Forge(Station):
                             if rune.name in self.currentItem.foresightResults:
                                 console.print(f"[medium_violet_red]This Rune has had its results foretold already. Results:[/medium_violet_red]\n{self.currentItem.foresightResults[rune.name]['message']}")
                                 console.print(f'[cyan]Apply {rune.name}? This will consume your Foresight. (Y/N)[/cyan]')
-                                conf = console.input("[cyan]>/[cyan] ").strip().lower()
+                                conf = ask("[cyan]>/[cyan] ").strip().lower()
 
                                 if conf == 'y':
                                     isEquipped = self.currentItem in self.player._equipment.values()
@@ -443,7 +446,7 @@ class Forge(Station):
                                     realEntropy = round(rune.successEntropy * 1.3, 3)
                                     self.currentItem.addEntropy(realEntropy)
                                     self._invalidateRunePages()
-                                    reportItem(self.currentItem, self.player._name, event=f"Applied {rune.name} and consumed Foresight")
+                                    bus.emit(ItemChanged(self.currentItem, self.player._name, f"Applied {rune.name} and consumed Foresight"))
                                     if isEquipped:
                                         self.player._grantMythicAbilities(self.currentItem)
                                         self.player._grantSoulboundAbilities(self.currentItem)
@@ -472,7 +475,7 @@ class Forge(Station):
                                     changes["message"] = result.message
                                     self.currentItem.foresightResults[rune.name] = changes
 
-                                    reportItem(fakeItem, self.player._name, event=f"[medium_violet_red]Foresight Rune saw the results of {rune.name}. Results:[medium_violet_red]{result.message}")
+                                    bus.emit(ItemChanged(fakeItem, self.player._name, f"[medium_violet_red]Foresight Rune saw the results of {rune.name}. Results:[medium_violet_red]{result.message}"))
                                 else:
                                     printWarning(f"Attempted to apply {rune.name} to {self.currentItem.name} but failed:\n{result.message}")
                     else:
@@ -483,7 +486,7 @@ class Forge(Station):
                         result = rune.apply(self.currentItem, self.player)
                         outcome = result.outcome
                         self._invalidateRunePages()
-                        reportItem(self.currentItem, self.player._name, event=f"Applied {rune.name}:\n{result.message}")
+                        bus.emit(ItemChanged(self.currentItem, self.player._name, f"Applied {rune.name}:\n{result.message}"))
 
                         if isEquipped:
                             self.player._grantMythicAbilities(self.currentItem)
@@ -550,7 +553,7 @@ class Forge(Station):
             for i, r in enumerate(availableRarities, start=1):
                 console.print(f"[cyan]{i}.[/cyan] {r.title()}") # 1 unc, 2 rare, 3 epic, 4 legendary
             try:
-                rar = int(console.input("[cyan]>[/cyan] ").strip())
+                rar = int(ask("[cyan]>[/cyan] ").strip())
                 if rar == 0:
                     return None, None
 
@@ -580,7 +583,7 @@ class Forge(Station):
             printHeader("Choose a slot to guarantee Fusion will make (0 to cancel)")
             for i, s in enumerate(slots, start = 1):
                 console.print(f"[dim]{i}.[/dim] {s.title()}")
-            choice = console.input("[cyan]>[/cyan] ")
+            choice = ask("[cyan]>[/cyan] ")
             try:
                 choice = int(choice)
                 if choice == 0:
@@ -635,7 +638,7 @@ class Forge(Station):
                 console.print(prompt)
                 console.print(f"[dim]{len(chosenToFuse)}/{neededToFuse} chosen[/dim]")
 
-                choice = console.input("[cyan]> [/cyan] ").strip().lower()
+                choice = ask("[cyan]> [/cyan] ").strip().lower()
 
                 try:
                     index = int(choice) - 1
@@ -663,7 +666,7 @@ class Forge(Station):
 
         level = self.player._level + totalLevel // len(chosenToFuse)
 
-        newEquipment = Equipment._generateEquipmentPiece(level, slot, newRarity, self.player.className, self.player._name)
+        newEquipment = EquipmentFactory.create(level, slot, newRarity, self.player.className, self.player._name)
         self.player.addEquipmentToStorage(newEquipment)
         printSuccess(f"Successfully fused {neededToFuse} {fusedRarity.value.title()} pieces of Equipment to create {newEquipment.name}")
         pause()
@@ -683,7 +686,7 @@ class Forge(Station):
         if item.level < runeMinLevel:
             runeMinLevel = item.level
         console.print(f"[red]Vaporise {item.name} for a random assortment of {numRunes} {f'level {runeMinLevel}+ ' if runeMinLevel != 0 else ''}runes? (y/n)[/red]")
-        conf = console.input("[cyan]>[/cyan] ").strip().lower()
+        conf = ask("[cyan]>[/cyan] ").strip().lower()
 
         if conf == 'y':
             runes = rollGuaranteedRunes(item.level, numRunes, runeMinLevel)
@@ -693,9 +696,7 @@ class Forge(Station):
             self.player.removeEquipmentFromStorage(equipment=item)
 
     def _notifyRuneUsed(self, category: str, runeType: str):
-        questBoard = getattr(self.player, '_questBoard', None)
-        if questBoard is not None:
-            questBoard.notifyEvent('rune_used', category=category, runeType=runeType)
+        bus.emit(RuneUsed(self.player, category, runeType))
 
     def _showCraftingResult(self, result: CraftResult, runeName: str):
         if result.outcome == CraftOutcome.SUCCESS:
@@ -828,7 +829,7 @@ class Forge(Station):
             if totalPages > 1:
                 prompt += ", N for next page, P for previous page"
             prompt += "):[/cyan]\n> "
-            choice = console.input(prompt).strip().lower()
+            choice = ask(prompt).strip().lower()
 
             newPage = stepPage(currentPage, totalPages, choice)
             if newPage is not None:

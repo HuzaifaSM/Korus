@@ -11,6 +11,7 @@ from .campAreas.market import Market
 from .campAreas.questBoard import QuestBoard
 from .campAreas.shrine import Shrine
 from .campAreas.accountStash import AccountStash
+from scripts.input.inputProvider import ask
 
 class Camp:
     """Collection of all camp buildings in one place:
@@ -43,46 +44,45 @@ class Camp:
 
     def deserialiseAll(self, data: Dict[str, Dict], player: object):
         self.player = player
-        # update player references
-        self.campfire.player = player
-        self.forge.player = player
-        self.market.player = player
-        self.questBoard.player = player
-        self.shrine.player = player
+        for station in (self.campfire, self.forge, self.market, self.questBoard, self.shrine, self.accountStash):
+            station.player = player
         player._questBoard = self.questBoard
         player._campfire = self.campfire
 
-        campfire = data['campfire']
+        campfire = data.get('campfire', {})
         self.campfire.name = campfire.get('name', 'Campfire')
         self.campfire.resourcesNeeded = campfire.get('resourcesNeeded', {})
         self.campfire.level = campfire.get('level', 1)
         self.campfire.supplies = campfire.get('supplies', 0)
 
-        forge = data['forge']
+        forge = data.get('forge', {})
         self.forge.name = forge.get('name', 'Forge')
         self.forge.resourcesNeeded = forge.get('resourcesNeeded', {})
         self.forge.level = forge.get('level', 1)
         self.forge.fuel = forge.get('fuel', 0)
         self.forge.blueprints = forge.get('blueprints', 0)
+        self.forge.currentItem = None
+        self.forge.previousItem = None
+        self.forge.currentCraftingPage = 1
+        self.forge._invalidateRunePages()
 
-        market = data['market']
-        self.market.name = market.get('name', 'trainingGrounds')
+        market = data.get('market', {})
+        self.market.name = market.get('name', 'Market')
         self.market.resourcesNeeded = market.get('resourcesNeeded', {})
         self.market.level = market.get('level', 1)
         self.market.tradeVouchers = market.get('tradeVouchers', 0)
+        self.market.stock = {}
         stock = market.get('stock', {})
         if stock:
             self.market._deserialiseStock(stock)
+        self.market.blackMarketStock = {}
         blackMarketStock = market.get('blackMarketStock', {})
         if blackMarketStock:
             self.market._deserialiseBlackMarketStock(blackMarketStock)
-        else:
-            self.market.blackMarketStock = {}
+        self.market.recentlySold = []
         recentlySold = market.get('recentlySold', [])
         if recentlySold:
             self.market._deserialiseRecentlySold(recentlySold)
-        else:
-            self.market.recentlySold = []
         self.market.commission = market.get('commission', None)
         self.market.haggledItems = set(market.get('haggledItems', []))
         lastRestock = market.get('lastRestock')
@@ -90,9 +90,9 @@ class Camp:
             self.market.lastRestock = datetime.datetime.fromisoformat(lastRestock)
         else:
             self.market.lastRestock = None
-        
-        questBoard = data['questBoard']
-        self.questBoard.name = data.get('name', 'Quest Board')
+
+        questBoard = data.get('questBoard', {})
+        self.questBoard.name = questBoard.get('name', 'Quest Board')
         self.questBoard.resourcesNeeded = questBoard.get('resourcesNeeded', {})
         self.questBoard.level = questBoard.get('level', 0)
         self.questBoard.milestoneProgress = questBoard.get('milestoneProgress', {})
@@ -101,7 +101,7 @@ class Camp:
         self.questBoard.activeBounties = questBoard.get('activeBounties', [])
 
         shrine = data.get('shrine', {})
-        self.shrine.name = shrine.get('shrine', 'Shrine')
+        self.shrine.name = shrine.get('name', 'Shrine')
         self.shrine.resourcesNeeded = shrine.get('resourcesNeeded', {})
         self.shrine.level = shrine.get('level', 0)
 
@@ -128,7 +128,7 @@ class Camp:
             ]
             for line in campLines:
                 console.print(line + "\n")
-            choice = console.input("\n[cyan]>[/cyan] ").strip()
+            choice = ask("\n[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
             try:
                 choice = int(choice)

@@ -1,8 +1,8 @@
 import json
 import random
 from copy import deepcopy
-from os.path import exists
 from ..styles import highlightKeywords
+from ..paths import rootPath
 from typing import Dict, Optional
 
 class EnemyAffix:
@@ -44,8 +44,7 @@ class EnemyAffix:
         return highlightKeywords(f"{statStr}\n{lootStr}")
 
 def _createAffixList() -> Dict[str, Dict[str, EnemyAffix]]:
-    fp = 'Korus/scripts/enemies/enemyAffixes.json' if exists('Korus') else 'scripts/enemies/enemyAffixes.json'
-    with open(fp, 'r') as f:
+    with open(rootPath('scripts', 'enemies', 'enemyAffixes.json'), 'r') as f:
         affixData = json.load(f)
 
     affixPool = {

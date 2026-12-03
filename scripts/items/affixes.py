@@ -3,14 +3,27 @@ from typing import Optional, Dict, Set, Any, List
 import random
 from ..styles import printError, highlightKeywords
 from copy import deepcopy
-from os.path import exists
+from ..paths import rootPath
+from ..stats import STATS, ADDED_DAMAGE_STATS
+from .defenses import affixAllowed
+
+MAX_ADDED_DAMAGE_TYPES = 2 # a weapon can carry at most this many different types of added flat damage
+
+def limitAddedDamage(affixes, excludedIds: Set[str]) -> None:
+    """Once `affixes` hold the most added-damage types a weapon may have, rules out every other one. Mythic and soulbound affixes don't count."""
+    typed = sum(1 for a in affixes if a.stat in ADDED_DAMAGE_STATS and not a.isMythic and not a.soulbound)
+    if typed >= MAX_ADDED_DAMAGE_TYPES:
+        excludedIds.update(ADDED_DAMAGE_STATS)
+
+def affixPoolKey(slot: str, twoHanded: bool = False, sigilType: Optional[str] = None) -> str:
+    if slot == 'weapon' and not twoHanded:
+        return 'one_handed'
+    if slot == 'sigil':
+        return f'sigil_{sigilType or "offensive"}'
+    return slot
 
 def resolveAffixPoolKey(item) -> str:
-    if item.slot == 'weapon' and not getattr(item, 'twoHanded', False):
-        return 'one_handed'
-    if item.slot == 'sigil':
-        return f"sigil_{getattr(item, 'sigilType', None) or 'offensive'}"
-    return item.slot
+    return affixPoolKey(item.slot, getattr(item, 'twoHanded', False), getattr(item, 'sigilType', None))
 
 class Affix:
     def __init__(self, id: str, name: str, levelReq: int, tier: int, stat: str, slot: str,
@@ -87,7 +100,7 @@ class Affix:
             prefix = ""
             suffix = ""
             value = f"Range: {self.minVal} - {self.maxVal}"
-        statDisplay = self.stat.replace('_', ' ').title()
+        statDisplay = STATS.name(self.stat) if self.stat in STATS else self.stat.replace('_', ' ').title()
         lockedStr = ""
         if self.locked:
             lockedStr = "[steel_blue bold underline]LOCKED[/steel_blue bold underline] "
@@ -100,6 +113,9 @@ class Affix:
         maxTier = f"/{getMaxAffixTier(self.slot, self.kind, self.id)}"
         if maxTier == "/None":
             maxTier = ""
+        phrase = STATS.get(self.stat).phrase if self.stat in STATS and self.value is not None else None
+        if phrase:
+            return highlightKeywords(f"{lockedStr}{soulStr}{mythicStr}{phrase.format(value=value)} | [dim]Tier {self.tier}{maxTier}[/dim]")
         return highlightKeywords(f"{lockedStr}{soulStr}{mythicStr}{prefix}{value}{suffix} {statDisplay} | [dim]Tier {self.tier}{maxTier}[/dim]")
 
     def _serialise(self):
@@ -167,11 +183,9 @@ class Affix:
         return affix
 
 def _createAffixList() -> Dict[str, Dict[str, Affix]] | Dict[str, Affix]:
-    fp = 'Korus/scripts/items/data/affixes.json' if exists('Korus') else 'scripts/items/data/affixes.json'
-    mfp = 'Korus/scripts/items/data/marketAffixes.json' if exists('Korus') else 'scripts/items/data/marketAffixes.json'
-    with open(fp, 'r') as f:
+    with open(rootPath('scripts', 'items', 'data', 'affixes.json'), 'r') as f:
         affixData = json.load(f)
-    with open(mfp, 'r') as f:
+    with open(rootPath('scripts', 'items', 'data', 'marketAffixes.json'), 'r') as f:
         marketAffixData = json.load(f)
 
     affixPool = {
@@ -345,16 +359,16 @@ def rollAffix(equipType: str, affixType: str, itemLevel: int, rarity: str,
     validAffixes = []
     weights = []
 
+    maxTier = max((int(otherId.rsplit('_t', 1)[1]) for otherId in availableAffixes), default=1) if tierBias > 0.0 else 1 # the same for every affix, so worked out once
+    maxTier = max(1, maxTier)
+
     for affixId, affix in availableAffixes.items():
         if minLevelAffix <= affix.levelReq <= itemLevel and affixId not in excludeIds:
             baseId = affix.id.rsplit('_t', 1)[0]
             if baseId not in excludeIds:
 
-                if defenseType:
-                    defenseTypes = ['armour', 'evasion', 'energy_shield']
-                    if affix.stat in defenseTypes:
-                        if affix.stat != defenseType:
-                            continue
+                if defenseType and not affixAllowed(defenseType, affix.stat):
+                    continue
 
                 validAffixes.append(affix)
                 
@@ -362,11 +376,6 @@ def rollAffix(equipType: str, affixType: str, itemLevel: int, rarity: str,
 
                 if tierBias > 0.0:
                     tierNum = int(affixId.rsplit('_t', 1)[1])
-                    maxTier = 1
-                    for otherId in availableAffixes.keys():
-                        otherTier = int(otherId.rsplit('_t', 1)[1])
-                        maxTier = max(maxTier, otherTier)
-
                     tierRatio = tierNum / maxTier
                     multiplier = 1.0 + (tierBias * tierRatio * 3.0)
                     baseWeight = int(baseWeight * multiplier)
@@ -423,6 +432,8 @@ def getMaxAffixTier(equipType: str, kind: str, affixId: str, affixPool: str = 'a
 def getTierVariants(item, affix: Affix, affixPool: str = 'affixes') -> List[Affix]:
     pool = AFFIX_POOL if affixPool == 'affixes' else MARKET_AFFIX_POOL
     equipType = affix.slot  # not item.slot - a 1h weapon's affixes live in the 'one_handed' pool
+    if equipType not in pool:
+        equipType = resolveAffixPoolKey(item) # sigil affixes are keyed per sigil type, e.g. 'sigil_offensive'
     poolType = 'prefixes' if affix.kind == 'prefix' else 'suffixes'
     affixId = affix.id
 

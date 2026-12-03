@@ -1,7 +1,9 @@
-from .base import Player, DIVINE_RES, OTHERWORLD_RES
+from .base import Player, KEEP, DIVINE_RES, OTHERWORLD_RES
 from scripts.styles import console, pause
 from scripts.abilities import Effects
 import random
+from scripts.events.bus import bus
+from scripts.events.events import Narration
 
 WANDERER_DESCRIPTIONS = {
     "Wanderer": "[class_wanderer]The lost soul of a greater power, eternally searching for peace.[/class_wanderer]\n"
@@ -69,41 +71,50 @@ WANDERER_DESCRIPTIONS = {
 }
 
 class Wanderer(Player):
+    INIT_VALUES = {
+        '_lostAttackActive': False,
+    }
+    COMBAT_VALUES = {
+        'lostTrigger': False,
+        'lostPercent': 0.1,
+        'hope': 0,
+        'maxHope': 5,
+        'hopeless': 0,
+        'maxHopeless': 5,
+        'radiance': False,
+        'devastation': False,
+        'devastationDamage': 0,
+        'fracture': 0,
+        'fractureNoCritLastTurn': False,
+        'lostHitChance': 1.0,
+        'transcendence': False,
+        'manifestationIncreasedDamagePercent': 0,
+        'wovenDamage': 0,
+        'harmony': False,
+        'abyssalDamageDealt': 0,
+        'abyssalPsychicBuff': 0,
+        'hunted': 0,
+        'abyssalMaxHPLoss': 0,
+        'huntedAttackThisTurn': False,
+        'warped': False,
+        'abyssalDamageThreshold': lambda self: self._maxHealth * 2.5,
+    }
+    ASCENDANCY_COMBAT_VALUES = {
+        'Abyssal': {'lostTrigger': KEEP}, # Abyssal is always Lost
+    }
+
     def __init__(self, name, health = 45, damage = 6, damageType = "psychic", speed = 1.1):
         super().__init__(name, health, damage, 0.1, 1.6, damageType, speed, className='Wanderer', classDescription=WANDERER_DESCRIPTIONS['Wanderer'])
-        self.lostTrigger = False
-        self._lostAttackActive = False
-        self.lostPercent = 0.1
-        self.hope = 0
-        self.maxHope = 5
-        self.hopeless = 0
-        self.maxHopeless = 5
-        self.radiance = False
-        self.devastation = False
-        self.devastationDamage = 0
-
-        self.fracture = 0
-        self.fractureNoCritLastTurn = False
-        self.lostHitChance = 1.0
-        self.transcendence = False
-        self.manifestationIncreasedDamagePercent = 0
-        self.wovenDamage = 0
-        self.harmony = False
-        self.abyssalDamageDealt = 0
-        self.abyssalDamageThreshold = self._maxHealth * 2.5
-        self.abyssalPsychicBuff = 0
-        self.hunted = 0
-        self.abyssalMaxHPLoss = 0
-        self.huntedAttackThisTurn = False
-        self.warped = False
 
     def _recalculateStats(self, doPrint = True, inCombat = False):
+        healthBefore = self._health
         super()._recalculateStats(doPrint, inCombat)
 
         if self._ascendancy == 'Abyssal':
             hpGain = int(self._maxHealth * 0.1)
             esToHP = int(self.maxEnergyShield * 0.25)
             self._maxHealth = max(1, self._maxHealth  + hpGain + esToHP - self.abyssalMaxHPLoss)
+            self._health = min(healthBefore, self._maxHealth)
             self._stats['max_energy_shield'] -= esToHP
             self.abyssalHealThreshold = int(self._maxHealth * 2.5)
             if inCombat:
@@ -112,7 +123,7 @@ class Wanderer(Player):
                 self._stats['energy_shield'] = self.maxEnergyShield
 
             if doPrint:
-                console.print(f"[asc_abyssal]Abyssal: Converted 25% of Energy Shield ({esToHP}) to Health. 10% Increased Max HP. Total Health Gain: {hpGain + esToHP}")
+                bus.emit(Narration(f"[asc_abyssal]Abyssal: Converted 25% of Energy Shield ({esToHP}) to Health. 10% Increased Max HP. Total Health Gain: {hpGain + esToHP}"))
 
     def randomGainHopeOrHopeless(self):
         resourceGain = ['hope', 'hopeless']
@@ -138,13 +149,13 @@ class Wanderer(Player):
             mult = 0.5
         if self.hope < self.maxHope:
             self.hope = min(self.maxHope, self.hope + amount)
-            self._stats['Temporary']['crit_chance'] += 0.02 * mult * amount
+            self._tempAdd('crit_chance', 0.02 * mult * amount)
             self.gainRadiance()
 
     def loseHope(self):
         if self.hope > 0:
             self.hope -= 1
-            self._stats['Temporary']['crit_chance'] -= 0.02
+            self._tempAdd('crit_chance', -0.02)
             self.loseRadiance()
 
     def gainRadiance(self):
@@ -152,8 +163,8 @@ class Wanderer(Player):
         if self._ascendancy == 'Abyssal':
             mult = 1.5
         if not self.radiance and self.hope == self.maxHope:
-            self._stats['Temporary']['crit_chance'] += 0.25 * mult
-            self._stats['Temporary']['crit_multi'] += 0.75 * mult
+            self._tempAdd('crit_chance', 0.25 * mult)
+            self._tempAdd('crit_multi', 0.75 * mult)
             self.radiance = True
 
     def loseRadiance(self):
@@ -161,8 +172,8 @@ class Wanderer(Player):
         if self._ascendancy == 'Abyssal':
             mult = 1.5
         if self.radiance and self.hope < self.maxHope:
-            self._stats['Temporary']['crit_chance'] -= 0.25 * mult
-            self._stats['Temporary']['crit_multi'] -= 0.75 * mult
+            self._tempAdd('crit_chance', -(0.25 * mult))
+            self._tempAdd('crit_multi', -(0.75 * mult))
             self.radiance = False
 
     def radianceHeal(self):
@@ -173,7 +184,7 @@ class Wanderer(Player):
             self.heal(heal, False)
             self._shield += excess
             shieldStr = f" and gained {excess} Shield" if excess > 0 else ""
-            console.print(f"[class_wanderer]Wanderer: Radiance! Healed for {heal} HP{shieldStr}.[/class_wanderer]")
+            bus.emit(Narration(f"[class_wanderer]Wanderer: Radiance! Healed for {heal} HP{shieldStr}.[/class_wanderer]"))
 
     def gainHopeless(self, amount: int = 1):
         amount += self._stats['Bonuses'].get('hopeless_gain_flat', 0)
@@ -182,29 +193,29 @@ class Wanderer(Player):
             mult = 0.5
         if self.hopeless < self.maxHopeless:
             self.hopeless = min(self.maxHopeless, self.hopeless + amount)
-            self._stats['Temporary']['damage_reduction'] += 2 * mult * amount
-            self._stats['Temporary']['crit_multi'] += 0.1 * mult * amount
+            self._tempAdd('damage_reduction', 2 * mult * amount)
+            self._tempAdd('crit_multi', 0.1 * mult * amount)
             self.gainDevastation()
 
     def loseHopeless(self):
         if self.hopeless > 0:
             self.hopeless -= 1
-            self._stats['Temporary']['damage_reduction'] -= 2
-            self._stats['Temporary']['crit_multi'] -= 0.1
+            self._tempAdd('damage_reduction', -2)
+            self._tempAdd('crit_multi', -0.1)
             self.loseDevastation()
 
     def gainDevastation(self):
         if not self.devastation and self.hopeless == self.maxHopeless:
             if self._ascendancy == 'Fractured':
                 for _ in range(self.fracture):
-                    self._stats['Temporary']['crit_chance'] -= 0.03
-                    self._stats['Temporary']['crit_multi'] += 0.1
+                    self._tempAdd('crit_chance', -0.03)
+                    self._tempAdd('crit_multi', 0.1)
             elif self._ascendancy == 'Weaver':
-                self._stats['Temporary']['crit_chance'] += 0.1
-                self._stats['Temporary']['speed'] -= 0.2
-                self._stats['Temporary']['increased_defenses'] -= 10
+                self._tempAdd('crit_chance', 0.1)
+                self._tempAdd('speed', -0.2)
+                self._tempAdd('increased_defenses', -10)
             elif self._ascendancy == 'Warper':
-                self._stats['Temporary']['increased_defenses'] += 20
+                self._tempAdd('increased_defenses', 20)
 
     def loseDevastation(self):
         if self.devastation and self.hopeless < self.maxHopeless:
@@ -214,65 +225,65 @@ class Wanderer(Player):
         if self.fracture < 5:
             self.fracture += 1
             if self.devastation:
-                self._stats['Temporary']['crit_damage'] += 0.1
+                self._tempAdd('crit_damage', 0.1)
             else:
-                self._stats['Temporary']['crit_chance'] += 0.03
-            console.print(f"[asc_fractured]Fractured: Gained 1 stack of Fracture. Current Fracture stacks: {self.fracture}/5[/asc_fractured]")
+                self._tempAdd('crit_chance', 0.03)
+            bus.emit(Narration(f"[asc_fractured]Fractured: Gained 1 stack of Fracture. Current Fracture stacks: {self.fracture}/5[/asc_fractured]"))
 
     def loseAllFracture(self):
         if self.devastation:
-            self._stats['Temporary']['crit_damage'] -= 0.1 * self.fracture
+            self._tempAdd('crit_damage', -(0.1 * self.fracture))
         else:
-            self._stats['Temporary']['crit_chance'] -= 0.03 * self.fracture
+            self._tempAdd('crit_chance', -(0.03 * self.fracture))
         self.fracture = 0
 
     def updateTranscendence(self):
         if self._ascendancy == 'Manifestation':
             if self.radiance and self.devastation and not self.transcendence:
-                self._stats['Temporary']['increased_defenses'] += 20
-                self._stats['Temporary']['increased_evasion'] -= 75
+                self._tempAdd('increased_defenses', 20)
+                self._tempAdd('increased_evasion', -75)
                 self.transcendence = True
             elif self.transcendence and not (self.radiance or self.devastation):
-                self._stats['Temporary']['increased_defenses'] -= 20
-                self._stats['Temporary']['increased_evasion'] -= 75
+                self._tempAdd('increased_defenses', -20)
+                self._tempAdd('increased_evasion', -75)
                 self.transcendence = False
 
     def updateHarmony(self):
         if self._ascendancy == 'Weaver':
             if self.hope == self.hopeless and not self.harmony:
-                self._stats['Temporary']['crit_multi'] += 0.5
-                self._stats['Temporary']['speed'] += 0.2
+                self._tempAdd('crit_multi', 0.5)
+                self._tempAdd('speed', 0.2)
                 self.harmony = True
             elif self.hope != self.hopeless and self.harmony:
-                self._stats['Temporary']['crit_multi'] -= 0.5
-                self._stats['Temporary']['speed'] -= 0.2
+                self._tempAdd('crit_multi', -0.5)
+                self._tempAdd('speed', -0.2)
                 self.harmony = False
 
     def gainHunted(self):
         if self._ascendancy == 'Abyssal' and self.hunted < 3:
             self.hunted += 1
-            self._stats['Temporary']['speed'] -= 0.1
+            self._tempAdd('speed', -0.1)
             if self.hunted == 3:
-                self._stats['Temporary']['crit_chance'] += 1
+                self._tempAdd('crit_chance', 1)
 
     def loseAllHunted(self):
         if self._ascendancy == 'Abyssal':
-            self._stats['Temporary']['speed'] += 0.3
-            self._stats['Temporary']['crit_chance'] -= 1
+            self._tempAdd('speed', 0.3)
+            self._tempAdd('crit_chance', -1)
             self.hunted = 0
             self.huntedAttackThisTurn = True
 
     def gainWarped(self):
         if not self.warped:
             self.warped = True
-            self._stats['Temporary']['lifesteal'] += 20
-            self._stats['Temporary']['crit_chance'] += 0.1
+            self._tempAdd('lifesteal', 20)
+            self._tempAdd('crit_chance', 0.1)
 
     def onBeforeDamage(self, ability, damage, damageType, targets, combatManager):
         self._lostAttackActive = False
         if self._ascendancy == 'Manifestation' and self.lostTrigger and damageType != 'heal':
             if random.random() >= self.lostHitChance:
-                console.print('  [warning]- Manifestation: Lost attack missed! Applied Otherworld Exposure to all enemies.[/warning]')
+                bus.emit(Narration('  [warning]- Manifestation: Lost attack missed! Applied Otherworld Exposure to all enemies.[/warning]'))
                 exposure = Effects.createOtherworldExposure()
                 for enemy in combatManager.allAlive:
                     combatManager.addStatusEffect(enemy, exposure, self)
@@ -281,7 +292,7 @@ class Wanderer(Player):
                 return damage, damageType, None
 
         if self.lostTrigger and damageType != 'heal':
-            console.print('  [buff]- Wanderer: Lost triggered. Attacking all enemies for 150% damage.[/buff]')
+            bus.emit(Narration('  [buff]- Wanderer: Lost triggered. Attacking all enemies for 150% damage.[/buff]'))
             targets = combatManager.allAlive
             self._lostAttackActive = True
             if self._ascendancy != 'Abyssal':  # Abyssal is always Lost and never consumes the charge
@@ -291,18 +302,23 @@ class Wanderer(Player):
                 self.wovenDamage += 10
                 self._queueEffect(Effects.createWeaken())
                 self._queueEffect(Effects.createExposed())
-                console.print('  [buff]- Weaver: Lost Triggered! Applied Weaken and Lost to all enemies! +10 Damage for the rest of combat.[/buff]')
+                bus.emit(Narration('  [buff]- Weaver: Lost Triggered! Applied Weaken and Lost to all enemies! +10 Damage for the rest of combat.[/buff]'))
 
         if self._ascendancy == 'Fractured':
             if self.fracture >= 5 and damageType != 'heal':
-                console.print("[asc_fractured]- Fractured: Fracture stacks have reached 5. Your next attack with target all enemies for 150% damage and set Fracture to 0.[/asc_fractured]")
+                bus.emit(Narration("[asc_fractured]- Fractured: Fracture stacks have reached 5. Your next attack with target all enemies for 150% damage and set Fracture to 0.[/asc_fractured]"))
                 self.loseAllFracture()
                 targets = combatManager.allAlive
 
         return damage, damageType, targets
 
-    def onPrepareHit(self, target, targetUnit, finalDamage, damageType, combatManager):
-        finalDamage = super().onPrepareHit(target, targetUnit, finalDamage, damageType, combatManager)
+    def onPrepareHit(self, hit, target, targetUnit, combatManager):
+        finalDamage = hit.damage
+        damageType = hit.primary
+        hit.damage = finalDamage
+        hit.retype(damageType)
+        super().onPrepareHit(hit, target, targetUnit, combatManager)
+        finalDamage = hit.damage
         if self._ascendancy == 'Mindbreaker':
             if damageType == 'psychic':
                 target.tortureStacks += 1
@@ -313,7 +329,8 @@ class Wanderer(Player):
                 self._logDamage(f"Torture Proc ({target.tortureStacks} Torture, Mindbreaker)", percent=1.0)
                 finalDamage *= 2
                 self._queueEffect(Effects.createOtherworldExposure())
-        return finalDamage
+        hit.damage = finalDamage
+        return
 
     def onAbilityCast(self, ability, combatManager):
         super().onAbilityCast(ability, combatManager)
@@ -322,7 +339,7 @@ class Wanderer(Player):
 
         if 'lost_reset' in ability.tags and ability.effects.get('self', {}).get('lost_charge', {}).get('activate'):
             self.lostTrigger = True
-            console.print(f"[class_wanderer]Wanderer: {ability.name} triggers Lost![/class_wanderer]")
+            bus.emit(Narration(f"[class_wanderer]Wanderer: {ability.name} triggers Lost![/class_wanderer]"))
 
         if self._ascendancy == 'Fractured' and 'gain_fracture_on_cast' in ability.tags:
             fx = ability.effects.get('self', {}).get('gain_fracture', {})
@@ -336,14 +353,14 @@ class Wanderer(Player):
                 self.gainHope()
                 self.gainHopeless()
             if stacks > 0:
-                console.print(f"[asc_manifestation]Manifestation: {ability.name} grants {stacks} Hope and {stacks} Hopeless.[/asc_manifestation]")
+                bus.emit(Narration(f"[asc_manifestation]Manifestation: {ability.name} grants {stacks} Hope and {stacks} Hopeless.[/asc_manifestation]"))
 
         if self._ascendancy == 'Weaver' and 'gain_woven_damage_on_cast' in ability.tags:
             fx = ability.effects.get('self', {}).get('gain_woven', {})
             amount = fx.get('amount', 0)
             if amount > 0:
                 self.wovenDamage += amount
-                console.print(f"[asc_weaver]Weaver: {ability.name} adds {amount} to your Woven Damage.[/asc_weaver]")
+                bus.emit(Narration(f"[asc_weaver]Weaver: {ability.name} adds {amount} to your Woven Damage.[/asc_weaver]"))
 
         if self._ascendancy == 'Abyssal' and 'gain_hunted_on_cast' in ability.tags:
             fx = ability.effects.get('self', {}).get('gain_hunted', {})
@@ -353,7 +370,7 @@ class Wanderer(Player):
         if self._ascendancy == 'Warper' and 'grants_warped_and_lost_on_cast' in ability.tags:
             self.lostTrigger = True
             self.gainWarped()
-            console.print(f"[asc_warper]Warper: {ability.name} grants Lost and Warped.[/asc_warper]")
+            bus.emit(Narration(f"[asc_warper]Warper: {ability.name} grants Lost and Warped.[/asc_warper]"))
 
     def onKill(self, entity, attackData, combatManager):
         super().onKill()
@@ -378,7 +395,7 @@ class Wanderer(Player):
             numEnemies = len(remainingEnemies)
             if numEnemies > 0:
                 damageToAll = int(overkill / numEnemies)
-                console.print(f"  [buff]- Weaver: Overkill! {damageToAll} Damage Dealt to all living enemies")
+                bus.emit(Narration(f"  [buff]- Weaver: Overkill! {damageToAll} Damage Dealt to all living enemies"))
                 for e in remainingEnemies:
                     e.damage(damageToAll, attackData.get('damageType', self._damageType))
 
@@ -393,7 +410,7 @@ class Wanderer(Player):
         if onKillFx:
             if onKillFx.get('lost_charge', {}).get('activate'):
                 self.lostTrigger = True
-                console.print(f"[class_wanderer]{ability.name} triggers Lost![/class_wanderer]")
+                bus.emit(Narration(f"[class_wanderer]{ability.name} triggers Lost![/class_wanderer]"))
 
             regenFx = onKillFx.get('regeneration')
             if regenFx:
@@ -406,22 +423,30 @@ class Wanderer(Player):
             if healPct:
                 heal = int(self._maxHealth * healPct)
                 self.heal(heal, False)
-                console.print(f"[class_wanderer]{ability.name} claims its due! Healed {heal} HP.[/class_wanderer]")
+                bus.emit(Narration(f"[class_wanderer]{ability.name} claims its due! Healed {heal} HP.[/class_wanderer]"))
 
         return {}
 
-    def onDealDamage(self, target, targetUnit, finalDamage, damageType, evaded, armourDamagePrevented, esDamagePrevented, combatManager):
+    def onDealDamage(self, hit, target, targetUnit, evaded, armourDamagePrevented, esDamagePrevented, combatManager):
+        finalDamage = hit.damage
         if self._ascendancy == 'Warper':
             if finalDamage == 0 and esDamagePrevented > 0:
                 self.lostTrigger = True
                 self.gainWarped()
-                dmg = int(self._health * 0.03)
+                dmg = self._health * 0.03
                 target.damage(dmg, 'true')
 
-        return finalDamage
+        hit.damage = finalDamage
+        return
 
-    def onAttack(self, damageDealt, damageType, target, combatManager, ability, crit):
-        damageDealt, damageType = super().onAttack(damageDealt, damageType, target, combatManager, ability, crit)
+    def onAttack(self, hit, target, combatManager, ability, crit):
+        damageDealt = hit.damage
+        damageType = hit.primary
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        super().onAttack(hit, target, combatManager, ability, crit)
+        damageDealt = hit.damage
+        damageType = hit.primary
 
         damageDealt += self.devastationDamage
 
@@ -434,8 +459,8 @@ class Wanderer(Player):
                 stacksConsumed = self.fracture
                 self.loseAllFracture()
                 self._logDamage(f"Consumed {stacksConsumed} Fracture ({ability.name})", percent=dmgPerStack * stacksConsumed)
-                damageDealt = int(damageDealt * (1 + (dmgPerStack * stacksConsumed)))
-                console.print(f"[asc_fractured]Fractured: {ability.name} consumes {stacksConsumed} Fracture for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_fractured]")
+                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                bus.emit(Narration(f"[asc_fractured]Fractured: {ability.name} consumes {stacksConsumed} Fracture for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_fractured]"))
 
             if self._ascendancy == 'Manifestation' and 'consumes_higher_resource' in ability.tags and (self.hope > 0 or self.hopeless > 0):
                 fx = ability.effects.get('self', {}).get('consume_higher', {})
@@ -449,8 +474,8 @@ class Wanderer(Player):
                     for _ in range(stacksConsumed):
                         self.loseHopeless()
                 self._logDamage(f"Consumed {stacksConsumed} stacks ({ability.name})", percent=dmgPerStack * stacksConsumed)
-                damageDealt = int(damageDealt * (1 + (dmgPerStack * stacksConsumed)))
-                console.print(f"[asc_manifestation]Manifestation: {ability.name} consumes {stacksConsumed} stacks for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_manifestation]")
+                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                bus.emit(Narration(f"[asc_manifestation]Manifestation: {ability.name} consumes {stacksConsumed} stacks for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_manifestation]"))
 
             if self._ascendancy == 'Weaver' and 'consumes_imbalance' in ability.tags and self.hope != self.hopeless:
                 fx = ability.effects.get('self', {}).get('consume_imbalance', {})
@@ -465,29 +490,29 @@ class Wanderer(Player):
                 bonus = dmgPerPoint * diff
                 self._logDamage(f"Weaved {diff} Imbalance ({ability.name})", flat=bonus)
                 damageDealt += bonus
-                console.print(f"[asc_weaver]Weaver: {ability.name} weaves away {diff} imbalance for +{bonus} Damage.[/asc_weaver]")
+                bus.emit(Narration(f"[asc_weaver]Weaver: {ability.name} weaves away {diff} imbalance for +{bonus} Damage.[/asc_weaver]"))
 
             if self._ascendancy == 'Abyssal' and 'consumes_hunted_for_damage' in ability.tags and self.hunted > 0:
                 fx = ability.effects.get('self', {}).get('consume_hunted', {})
                 dmgPerStack = fx.get('damage_per_stack', 0) / 100
                 stacksConsumed = self.hunted
-                self._stats['Temporary']['speed'] += 0.1 * stacksConsumed
+                self._tempAdd('speed', 0.1 * stacksConsumed)
                 if self.hunted == 3:
-                    self._stats['Temporary']['crit_chance'] -= 1
+                    self._tempAdd('crit_chance', -1)
                 self.hunted = 0
                 self._logDamage(f"Consumed {stacksConsumed} Hunted ({ability.name})", percent=dmgPerStack * stacksConsumed)
-                damageDealt = int(damageDealt * (1 + (dmgPerStack * stacksConsumed)))
-                console.print(f"[asc_abyssal]Abyssal: {ability.name} consumes {stacksConsumed} Hunted for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_abyssal]")
+                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                bus.emit(Narration(f"[asc_abyssal]Abyssal: {ability.name} consumes {stacksConsumed} Hunted for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_abyssal]"))
 
             if self._ascendancy == 'Warper' and 'consumes_warped_amplified' in ability.tags and self.warped:
                 fx = ability.effects.get('self', {}).get('consume_warped_amplified', {})
                 bonus = fx.get('damage_bonus', 0)
                 self.warped = False
-                self._stats['Temporary']['lifesteal'] -= 20
-                self._stats['Temporary']['crit_chance'] -= 0.1
+                self._tempAdd('lifesteal', -20)
+                self._tempAdd('crit_chance', -0.1)
                 self._logDamage(f"Unmade Warped ({ability.name})", flat=bonus)
                 damageDealt += bonus
-                console.print(f"[asc_warper]Warper: {ability.name} unmakes Warped early for +{bonus} Damage.[/asc_warper]")
+                bus.emit(Narration(f"[asc_warper]Warper: {ability.name} unmakes Warped early for +{bonus} Damage.[/asc_warper]"))
 
             if targetEntity and self._ascendancy == 'Mindbreaker':
                 if 'bonus_torture_on_hit' in ability.tags:
@@ -495,7 +520,7 @@ class Wanderer(Player):
                     stacks = fx.get('stacks', 0)
                     if stacks > 0:
                         targetEntity.tortureStacks += stacks
-                        console.print(f"[asc_mindbreaker]Mindbreaker: {ability.name} applies {stacks} Torture to {targetEntity._name}.[/asc_mindbreaker]")
+                        bus.emit(Narration(f"[asc_mindbreaker]Mindbreaker: {ability.name} applies {stacks} Torture to {targetEntity._name}.[/asc_mindbreaker]"))
 
                 if 'consumes_target_torture' in ability.tags and targetEntity.tortureStacks > 0:
                     fx = ability.effects.get('self', {}).get('consume_target_torture', {})
@@ -505,7 +530,7 @@ class Wanderer(Player):
                     bonus = dmgPerStack * stacksConsumed
                     self._logDamage(f"Broke {stacksConsumed} Torture ({ability.name})", flat=bonus)
                     damageDealt += bonus
-                    console.print(f"[asc_mindbreaker]Mindbreaker: {ability.name} breaks {stacksConsumed} Torture for +{bonus} Damage.[/asc_mindbreaker]")
+                    bus.emit(Narration(f"[asc_mindbreaker]Mindbreaker: {ability.name} breaks {stacksConsumed} Torture for +{bonus} Damage.[/asc_mindbreaker]"))
 
         if self._ascendancy == 'Fractured':
             if self._lostAttackActive and self.fracture == 5:
@@ -521,46 +546,46 @@ class Wanderer(Player):
             if self._ascendancy != 'Abyssal':
                 lostMulti = 1.5 + self._stats['Bonuses'].get('lost_damage_increased', 0) / 100
                 self._logDamage("Lost", percent=lostMulti - 1)
-                damageDealt = int(damageDealt * lostMulti)
+                damageDealt = damageDealt * lostMulti
             if self._ascendancy == 'Fractured':
                 self.gainFracture()
                 if self.radiance:
                     self.gainFracture()
                 if self.hope < self.hopeless:
                     self._logDamage("Hopeless > Hope, Lost Attack (Fractured)", percent=0.6)
-                    damageDealt = int(damageDealt * 1.6)
+                    damageDealt = damageDealt * 1.6
             elif self._ascendancy == 'Weaver' and self.harmony:
-                heal = int(damageDealt * 0.1)
+                heal = damageDealt * 0.1 # Entity.heal rounds it
                 self.heal(heal, reason="Harmony (Weaver, 10% of Lost Damage Dealt)")
 
             self.randomGainHopeOrHopeless()
 
         if self.hope > 0 and damageType == 'psychic':
             self._logDamage("Hope", percent=0.1 * self.hope)
-            damageDealt = int(damageDealt * (1 + (0.1 * self.hope)))
+            damageDealt = damageDealt * (1 + (0.1 * self.hope))
 
         if self.devastation:
             self._logDamage("Devastation", percent=1.5 if self._ascendancy == 'Abyssal' else 1.0)
-            damageDealt = int(damageDealt * (2.5 if self._ascendancy == 'Abyssal' else 2))
+            damageDealt = damageDealt * (2.5 if self._ascendancy == 'Abyssal' else 2)
 
         if self._ascendancy == 'Fractured' and self.fracture > 0:
             if damageType == 'psychic':
                 self._logDamage(f"Fracture ({self.fracture} stacks)", percent=0.05 * self.fracture)
-                damageDealt = int(damageDealt * (1 + 0.05 * self.fracture))
+                damageDealt = damageDealt * (1 + 0.05 * self.fracture)
             if self.fracture >= 5:
                 self._logDamage("Max Fracture (5 stacks)", percent=0.5)
-                damageDealt = int(damageDealt * 1.5)
+                damageDealt = damageDealt * 1.5
             if self.hope > self.hopeless and not crit:
                 self._logDamage("Hope > Hopeless, Non-Critical (Fractured)", percent=-0.4)
-                damageDealt = int(damageDealt * 0.6)
+                damageDealt = damageDealt * 0.6
 
         elif self._ascendancy == 'Manifestation':
             if self.transcendence and damageType == 'psychic':
                 self._logDamage("Transcendence (Manifestation)", percent=0.25)
-                damageDealt = int(damageDealt * 1.25)
+                damageDealt = damageDealt * 1.25
             if self.manifestationIncreasedDamagePercent:
                 self._logDamage("Consumed Hopeless (Manifestation)", percent=self.manifestationIncreasedDamagePercent)
-            damageDealt = int(damageDealt * (1 + self.manifestationIncreasedDamagePercent))
+            damageDealt = damageDealt * (1 + self.manifestationIncreasedDamagePercent)
             self.manifestationIncreasedDamagePercent = 0
 
         elif self._ascendancy == 'Weaver':
@@ -569,51 +594,59 @@ class Wanderer(Player):
             damageDealt += self.wovenDamage
             if damageType == 'psychic':
                 self._logDamage("Psychic Damage (Weaver)", percent=0.2)
-                damageDealt = int(damageDealt * 1.2)
+                damageDealt = damageDealt * 1.2
             else:
                 self._logDamage("Non-Psychic Damage (Weaver)", percent=-0.3)
-                damageDealt = int(damageDealt * 0.7)
+                damageDealt = damageDealt * 0.7
             if self.harmony:
                 self._logDamage("Harmony (Weaver)", percent=0.3)
-                damageDealt = int(damageDealt * 1.3)
+                damageDealt = damageDealt * 1.3
 
         elif self._ascendancy == 'Abyssal':
             self._logDamage("Abyssal (Always Lost, No Damage Bonus)", percent=-0.15)
-            damageDealt = int(damageDealt * 0.85)
+            damageDealt = damageDealt * 0.85
             if damageType == 'psychic' and self.abyssalPsychicBuff:
                 self._logDamage("Cumulative Psychic Damage (Abyssal)", percent=self.abyssalPsychicBuff)
             if damageType == 'psychic':
-                damageDealt = int(damageDealt * (1 + self.abyssalPsychicBuff))
+                damageDealt = damageDealt * (1 + self.abyssalPsychicBuff)
             if self.hunted > 0:
                 self._logDamage(f"Hunted ({self.hunted} stacks)", percent=0.25 * self.hunted)
-            damageDealt = int(damageDealt * (1 + (0.25 * self.hunted)))
+            damageDealt = damageDealt * (1 + (0.25 * self.hunted))
             self.abyssalDamageDealt += damageDealt
 
         elif self._ascendancy == 'Warper' and self.warped:
             self.warped = False
-            self._stats['Temporary']['lifesteal'] -= 20
-            self._stats['Temporary']['crit_chance'] -= 0.1
+            self._tempAdd('lifesteal', -20)
+            self._tempAdd('crit_chance', -0.1)
             self.randomGainHopeOrHopeless()
             self.randomGainHopeOrHopeless()
 
-        return damageDealt, damageType
+        hit.damage = damageDealt
+        hit.retype(damageType)
+        return
 
-    def onHit(self, damageTaken, damageType, crit, attacker, combatManager):
-        damageTaken, damageType = super().onHit(damageTaken, damageType, crit, attacker, combatManager)
+    def onHit(self, hit, crit, attacker, combatManager):
+        damageTaken = hit.damage
+        damageType = hit.primary
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        super().onHit(hit, crit, attacker, combatManager)
+        damageTaken = hit.damage
+        damageType = hit.primary
 
         if self.devastation:
             attacker._logDamage(f"{self._name}'s Devastation", percent=0.2 if self._ascendancy != 'Abyssal' else 0.3)
-            damageTaken = int(damageTaken * (1.2 if self._ascendancy != 'Abyssal' else 1.3))
+            damageTaken = damageTaken * (1.2 if self._ascendancy != 'Abyssal' else 1.3)
 
         if damageTaken >= round(self._maxHealth * self.lostPercent):
             self.lostTrigger = True
-            console.print(f"\n[buff]Wanderer: Took more than 10% of max health as damage! Lost has been activated.[/buff]")
+            bus.emit(Narration(f"\n[buff]Wanderer: Took more than 10% of max health as damage! Lost has been activated.[/buff]"))
 
             if self._ascendancy == 'Fractured':
                 self.gainFracture()
 
         if self._ascendancy == 'Manifestation' and self.transcendence:
-            dmg = int(attacker._maxHealth * 0.05)
+            dmg = attacker._maxHealth * 0.05
             attacker.damage(dmg, 'true')
 
         elif self._ascendancy == 'Warper':
@@ -629,46 +662,52 @@ class Wanderer(Player):
         elif self._ascendancy == 'Abyssal':
             if self.hunted > 0:
                 attacker._logDamage(f"{self._name}'s Hunted ({self.hunted} stacks)", percent=0.05 * self.hunted)
-            damageTaken = int(damageTaken * (1 + (0.05 * self.hunted)))
+            damageTaken = damageTaken * (1 + (0.05 * self.hunted))
 
         elif self._ascendancy == 'Mindbreaker':
             if not crit:
                 attacker._logDamage(f"{self._name}'s Mindbreaker (Non-Critical)", percent=-0.2)
-                damageTaken = int(damageTaken * 0.8)
+                damageTaken = damageTaken * 0.8
             if self.radiance and damageType in OTHERWORLD_RES:
                 attacker._logDamage(f"{self._name}'s Mindbreaker Radiance (Otherworld Resistance)", percent=-0.3)
-                damageTaken = int(damageTaken * 0.7)
+                damageTaken = damageTaken * 0.7
 
-        return damageTaken, damageType
+        hit.damage = damageTaken
+        hit.retype(damageType)
+        return
 
-    def damage(self, damage, damageType = 'physical', combatUnit=None, *, lethal = True, attacker = None):
-        if self._ascendancy == 'Warper' and self.radiance and damageType == 'psychic':
-            damage = 0
+    def damage(self, damage, damageType = 'physical', combatUnit=None, *, lethal = True, attacker = None, parts = None):
+        if self._ascendancy == 'Warper' and self.radiance:
+            if parts is not None and len(parts) > 1: # a mixed hit loses only its psychic part
+                damage -= parts.get('psychic', 0)
+                parts = {partType: amount for partType, amount in parts.items() if partType != 'psychic'}
+            elif damageType == 'psychic':
+                damage = 0
 
-        damageReductionValue = super().damage(damage, damageType, combatUnit, lethal=lethal, attacker=attacker)
+        damageReductionValue = super().damage(damage, damageType, combatUnit, lethal=lethal, attacker=attacker, parts=parts)
 
         return damageReductionValue
 
     def onBeforeCritRoll(self, targetUnit, targets, combatManager):
         if self._ascendancy == 'Manifestation' and self.transcendence:
             self.manifestationCritGained = True
-            self._stats['Temporary']['crit_chance'] += 1
+            self._tempAdd('crit_chance', 1)
 
     def onAfterCritRoll(self, targetUnit, targets, combatManager):
         if self._ascendancy == 'Manifestation' and (self.transcendence):
-            self._stats['Temporary']['crit_chance'] -= 1
+            self._tempAdd('crit_chance', -1)
 
     def onCrit(self, targets, combatManager, critDamage):
         if self.radiance:
             self.radianceHeal()
 
         if self._ascendancy == 'Fractured':
-            damageTaken = int(self._maxHealth * 0.02)
-            console.print(f"[asc_fractured]- Fractured: Dealt a critical strike. 2% of Max HP taken as Psychic Damage.[/asc_fractured]")
+            damageTaken = self._maxHealth * 0.02
+            bus.emit(Narration(f"[asc_fractured]- Fractured: Dealt a critical strike. 2% of Max HP taken as Psychic Damage.[/asc_fractured]"))
             self.damage(damageTaken, 'psychic')
             self.gainHope()
             if self.hope > self.hopeless:
-                console.print("[asc_fractured]Fractured: Hope exceeds Hopeless - Critical Damage doubled![/asc_fractured]")
+                bus.emit(Narration("[asc_fractured]Fractured: Hope exceeds Hopeless - Critical Damage doubled![/asc_fractured]"))
                 critDamage *= 2
 
         elif self._ascendancy == 'Abyssal':
@@ -676,7 +715,7 @@ class Wanderer(Player):
             self.gainHope()
             if self.hunted == 3:
                 if not self.devastation:
-                    selfDmg = int(critDamage * 0.3)
+                    selfDmg = critDamage * 0.3
                     self.damage(selfDmg, 'psychic', lethal=False)
                 self.loseAllHunted()
             self.gainHunted()
@@ -717,15 +756,15 @@ class Wanderer(Player):
     def onTurnStart(self, combatManager):
         if self._ascendancy == 'Fractured':
             if self.hope < self.hopeless and not self.fractureNoCritLastTurn:
-                self._stats['Temporary']['crit_chance'] -= 100
+                self._tempAdd('crit_chance', -100)
             elif self.hope > self.hopeless and self.fractureNoCritLastTurn:
-                self._stats['Temporary']['crit_chance'] += 100
+                self._tempAdd('crit_chance', 100)
         elif self._ascendancy == 'Abyssal' and not self.lostTrigger:
             self.lostTrigger = True
         elif self._ascendancy == 'Warper':
             if not self.lostTrigger and not self.warped:
                 damage = int(self._maxHealth * 0.02)
-                console.print(f"\n [warning]Warper: Not Warped or Lost! {damage} Damage taken.[/warning]")
+                bus.emit(Narration(f"\n [warning]Warper: Not Warped or Lost! {damage} Damage taken.[/warning]"))
                 self.damage(damage, 'psychic', lethal=False)
             if self.devastation:
                 heal = int(self._maxHealth * 0.02)
@@ -738,33 +777,8 @@ class Wanderer(Player):
             while self.abyssalDamageDealt >= self.abyssalDamageThreshold:
                 self.abyssalDamageDealt -= self.abyssalDamageThreshold
                 self.abyssalPsychicBuff += 0.03
-                console.print(f"  [buff]Abyssal: 250% of Max HP dealt as damage! +3% Psychic Damage permanently. +{int(self.abyssalPsychicBuff*100)}% Total Psychic Damage.[/buff]")
+                bus.emit(Narration(f"  [buff]Abyssal: 250% of Max HP dealt as damage! +3% Psychic Damage permanently. +{int(self.abyssalPsychicBuff*100)}% Total Psychic Damage.[/buff]"))
 
-        if self._ascendancy != 'Abyssal':
-            self.lostTrigger = False
-        self.lostPercent = 0.1
-        self.hope = 0
-        self.maxHope = 5
-        self.hopeless = 0
-        self.maxHopeless = 5
-        self.radiance = False
-        self.devastation = False
-        self.devastationDamage = 0
-
-        self.fracture = 0
-        self.fractureNoCritLastTurn = False
-        self.lostHitChance = 1.0
-        self.transcendence = False
-        self.manifestationIncreasedDamagePercent = 0
-        self.wovenDamage = 0
-        self.harmony = False
-        self.abyssalDamageDealt = 0
-        self.abyssalDamageThreshold = self._maxHealth * 2.5
-        self.abyssalPsychicBuff = 0
-        self.hunted = 0
-        self.abyssalMaxHPLoss = 0
-        self.huntedAttackThisTurn = False
-        self.warped = False
         super().onCombatEnd()
 
     ASCENDANCY_DELTAS = {
@@ -816,9 +830,7 @@ class Wanderer(Player):
 
     def _removeOldAscendancy(self) -> bool:
         self.lostPercent = 0.1
-        delta = self.ASCENDANCY_DELTAS.get(self._ascendancy)
-        if delta:
-            self._applyStatDelta(delta, sign=-1)
+        super()._removeOldAscendancy()
         if self._ascendancy == 'Manifestation':
             self.lostHitChance = 1.0
         # TODO: verify this needs an inverse in removal too - maxHope/maxHopeless are set
@@ -831,7 +843,7 @@ class Wanderer(Player):
             return
         self._ascendancy = ascendancy
         self.ascendancyDescription = WANDERER_DESCRIPTIONS[ascendancy]
-        self._applyStatDelta(self.ASCENDANCY_DELTAS[ascendancy], sign=1)
+        self._applyAscendancy(ascendancy)
         if ascendancy == 'Manifestation':
             self.lostPercent = 0.05
             self.lostHitChance = 0.8

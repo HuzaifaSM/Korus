@@ -1,14 +1,17 @@
 from .items import Item, ItemRarity, ItemType, RARITY_SERIALS
-from ..items.affixes import Affix, rollAffix
-from ..styles import console, printError
-from ..korusFeedClient import reportItem
-from ..items.mythicAffixes import rollMythicAffix, MythicAffix
+from .bases import ARMOUR_SLOTS, EQUIPMENT_BASES, RARITY_MULTIPLIERS
+from ..stats import STATS, ADDED_DAMAGE_STATS
+from .defenses import HYBRID_BASES, PURE_DEFENSES, isHybrid, provides, affixAllowed, expandAffixStat, partValues, parts as defensePartsOf
+from ..items.affixes import Affix, limitAddedDamage
+from ..styles import printError
+from ..events.bus import bus
+from ..events.events import Narration
+from ..items.mythicAffixes import MythicAffix
 from ..difficulty import getActiveDifficulty
 from typing import Optional, List, Dict, Any, Tuple
 import random
-import json
 import itertools
-from os.path import exists
+from ..migrations import EQUIPMENT
 import uuid
 
 _equipmentIdCounter = itertools.count(1)
@@ -27,40 +30,6 @@ def setNextEquipmentId(value: int) -> None:
     """Restores counter state on load so ids stay unique and stable across saves."""
     global _equipmentIdCounter
     _equipmentIdCounter = itertools.count(value)
-
-def _loadEquipmentBases() -> dict:
-    fp = 'Korus/scripts/items/data/equipmentBases.json' if exists('Korus') else 'scripts/items/data/equipmentBases.json'
-    with open(fp, 'r', encoding='utf-8') as f:
-        return json.load(f)
-
-EQUIPMENT_BASES = _loadEquipmentBases()
-
-def _classOk(data: dict, className: Optional[str] = None) -> bool:
-    requiredClass = data.get('requiredClass')
-    return requiredClass is None or requiredClass == className
-
-def _bracketAnchor(pool: Dict[str, dict], level: int) -> List[Tuple[str, dict]]:
-    levels = sorted({data['minLevel'] for data in pool.values() if data['minLevel'] <= level})
-    if not levels:
-        return []
-    bracketLevels = levels[-2:]
-    anchorLevel = bracketLevels[0] if len(bracketLevels) == 1 else random.choices(bracketLevels, weights=[30, 70], k=1)[0]
-    return [(name, data) for name, data in pool.items() if data['minLevel'] == anchorLevel]
-
-def _selectTier(tiers: dict, level: int, className: Optional[str] = None) -> Tuple[str, dict]:
-    usable = {name: data for name, data in tiers.items() if _classOk(data, className)}
-    if not usable:
-        usable = tiers
-
-    progression = {name: data for name, data in usable.items() if 'weight' not in data}
-    specials = {name: data for name, data in usable.items() if 'weight' in data}
-
-    candidates = _bracketAnchor(progression, level) + _bracketAnchor(specials, level)
-    if not candidates:
-        return min(usable.items(), key=lambda nd: nd[1]['minLevel'])
-
-    weights = [data.get('weight', 100) for _, data in candidates]
-    return random.choices(candidates, weights=weights, k=1)[0]
 
 ENTROPY_RESISTANCE = {
     ItemRarity.COMMON: 0.0,
@@ -81,13 +50,6 @@ MAX_PRESERVATIONS = {
     ItemRarity.MYTHIC: 4,
     ItemRarity.BLANK: 0,
 }
-
-DAMAGE_TYPES = [
-    'physical',
-    'fire', 'cold', 'lightning', 'earth',
-    'dark', 'holy', 'arcane',
-    'ethereal', 'psychic', 'chaos'
-]
 
 class AffixSlot:
     def __init__(self, kind: str, affix: Optional[Affix] = None):
@@ -115,10 +77,11 @@ class AffixSlot:
         return self.__str__()
 
     def __str__(self):
+        if self.isEmpty:
+            return "[dim]Empty[/dim]"
         if self.locked:
-            console.print(f"[steel_blue bold underline]LOCKED[/steel_blue bold underline] {self.affix}")
-        else:
-            console.print(self.affix)
+            return f"[steel_blue bold underline]LOCKED[/steel_blue bold underline] {self.affix}"
+        return str(self.affix)
 
     def serialise(self):
         if self.isEmpty:
@@ -137,8 +100,6 @@ class AffixSlot:
         kind = slotData['kind']
         affixData = slotData.get('affix', None)
         if affixData is not None:
-            if 'soulbound_soulbound_' in affixData['id']:
-                affixData['soulbound'] = True
             affix = Affix.deserialise(affixData)
         else:
             affix = None
@@ -147,48 +108,12 @@ class AffixSlot:
             affix=affix
         )
 
-ARMOUR_SLOTS = ['head', 'chest', 'legs', 'feet', 'offhand']
-EQUIPMENT_SLOTS = ['weapon', 'head', 'chest', 'legs', 'feet', 'ring', 'amulet', 'offhand', 'sigil']
-EQUIPMENT_BASES_KEY = {'offhand': 'shield'}  # equipment.slot -> equipmentBases.json top-level key, where they differ
-
-RARITY_MULTIPLIERS = {
-    ItemRarity.COMMON: 1,
-    ItemRarity.UNCOMMON: 1.2,
-    ItemRarity.RARE: 1.5,
-    ItemRarity.EPIC: 1.8,
-    ItemRarity.LEGENDARY: 2.2,
-    ItemRarity.MYTHIC: 2.5,
-    ItemRarity.BLANK: 2.5,
-}
-
-# implicit stat keys whose value is a percentage rather than a flat amount, for display purposes
-PERCENT_IMPLICIT_STATS = frozenset({
-    'ailment_avoidance', 'stun_avoidance', 'crit_resistance', 'crit_chance', 'crit_multi',
-    'crit_chance_when_faster', 'resistance_penetration', 'lifesteal', 'damage_reduction',
-    'increased_defenses', 'chance_to_block', 'chance_to_bleed', 'chance_to_multihit',
-    'chance_to_apply_vulnerable', 'chance_to_apply_exposed', 'chance_to_stun',
-    'buff_effect_increased_low_hp', 'mana_cost_reduced', 'mana_damage_return_increased',
-    'insanity_swing_increased', 'insanity_penalty_reduction', 'insanity_extreme_effect_increased',
-    'lost_damage_increased', 'favour_defensive_effect_increased', 'favour_heal_increased',
-    'unleash_cost_reduced', 'vengeance_consume_crit_damage_increased', 'ghostly_heal_increased',
-    'echo_damage_increased',
-    'physical_resistance', 'fire_resistance', 'cold_resistance', 'lightning_resistance',
-    'earth_resistance', 'dark_resistance', 'holy_resistance', 'arcane_resistance',
-    'chaos_resistance', 'ethereal_resistance', 'psychic_resistance', 'all_resistance',
-    'elemental_resistance', 'otherworld_resistance', 'divine_resistance',
-    'max_physical_resistance', 'max_fire_resistance', 'max_cold_resistance',
-    'max_lightning_resistance', 'max_earth_resistance', 'max_dark_resistance',
-    'max_holy_resistance', 'max_arcane_resistance', 'max_chaos_resistance',
-    'max_ethereal_resistance', 'max_psychic_resistance', 'max_all_resistance',
-    'max_elemental_resistance', 'max_otherworld_resistance', 'max_divine_resistance',
-})
+# False keeps item.stats / allSlotsFilled / getExcludedIds() frozen until update(), as the crafting runes have always seen them.
+# One effect is that a chaos or fusion rune can't re-roll the stat family it just removed. True makes them follow slot changes immediately
+LIVE_SLOT_STATS = False
 
 def _formatImplicitLine(stat: str, value) -> str:
-    isPercent = stat in PERCENT_IMPLICIT_STATS
-    prefix = "+" if value > 0 else ""
-    suffix = "%" if isPercent else ""
-    statDisplay = stat.replace('_', ' ').title()
-    return f"    |-> [cyan]{prefix}{value}{suffix} {statDisplay}[/cyan]"
+    return f"    |-> [cyan]{STATS.formatValue(stat, value)} {STATS.name(stat)}[/cyan]"
 
 class Equipment(Item):
     def __init__(self, slot: str, rarity: ItemRarity = ItemRarity.COMMON,
@@ -212,6 +137,9 @@ class Equipment(Item):
         self.defenseType: str = defenses.get('defenseType', None)
         self.defenseValue: int = defenses.get('defenseValue', 0)
         self.baseDefenseValue = defenses.get('baseDefenseValue', 0)
+        self.damageShares: Dict[str, float] = {} # damage type -> share of this weapon's damage that is added flat damage of that type
+        self.baseDefenseParts: Dict[str, int] = dict(defenses.get('baseDefenseParts', {})) # hybrid bases only: the rolled base of each defense
+        self._defenseParts: Dict[str, int] = dict(defenses.get('defenseParts', {}))
 
         self.damage = damages.get('damage', 0)
         self.baseDamage = damages.get('baseDamage', 0)
@@ -249,7 +177,8 @@ class Equipment(Item):
         self.durability = self.maxDurability
 
     def _ensureStatsCache(self):
-        if not self._statsDirty:
+        signature = tuple((id(s.affix), s.affix.locked) if s.affix else None for s in self.prefixSlots + self.suffixSlots)
+        if not self._statsDirty and (not LIVE_SLOT_STATS or signature == getattr(self, '_cacheSignature', None)):
             return
         prefixes = [s.affix for s in self.prefixSlots if s.affix]
         suffixes = [s.affix for s in self.suffixSlots if s.affix]
@@ -261,6 +190,7 @@ class Equipment(Item):
         self._allSlotsFilledCache = all(s.affix is not None for s in allSlots)
         self._allSlotsEmptyCache = all(s.affix is None for s in allSlots)
         self._lockedCache = any(affix.locked for affix in self._statsCache)
+        self._cacheSignature = signature
         self._statsDirty = False
 
     @property
@@ -277,6 +207,9 @@ class Equipment(Item):
     def stats(self) -> List[Affix]:
         self._ensureStatsCache()
         return self._statsCache
+
+    def affixTotal(self, stat: str) -> float:
+        return sum(a.value for a in self.stats if a.stat == stat)
 
     @property
     def allSlotsFilled(self) -> bool:
@@ -336,7 +269,7 @@ class Equipment(Item):
         return True
 
     def serialise(self):
-        temp = super().serialise()
+        temp = EQUIPMENT.stamp(super().serialise())
         temp['id'] = self.id
         temp['feedId'] = self.feedId
         temp['slot'] = self.slot
@@ -353,6 +286,8 @@ class Equipment(Item):
         temp['defenseType'] = self.defenseType
         temp['defenseValue'] = self.defenseValue
         temp['baseDefenseValue'] = self.baseDefenseValue
+        temp['baseDefenseParts'] = self.baseDefenseParts
+        temp['defenseParts'] = self._defenseParts
 
         temp['damage'] = self.damage
         temp['baseDamage'] = self.baseDamage
@@ -403,6 +338,7 @@ class Equipment(Item):
 
     @classmethod
     def deserialise(cls, data):
+        EQUIPMENT.upgrade(data)
         prefixes = []
         prefixSlots = []
         for slotData in data.get('prefixSlots', []):
@@ -426,7 +362,9 @@ class Equipment(Item):
             {
                 'defenseType': data.get('defenseType', None),
                 'defenseValue': data.get('defenseValue', 0),
-                'baseDefenseValue': data.get('baseDefenseValue', 0)
+                'baseDefenseValue': data.get('baseDefenseValue', 0),
+                'baseDefenseParts': data.get('baseDefenseParts', {}),
+                'defenseParts': data.get('defenseParts', {}),
             },
             {
                 'damage': data.get('damage', 0),
@@ -500,7 +438,13 @@ class Equipment(Item):
         e.blankTableKey = data.get('blankTableKey', None)
 
         e.update()
-        e.baseMaxDurability = data.get('baseMaxDurability', e.maxDurability)
+        e.maxDurability = data.get('maxDurability', e.maxDurability)
+        if 'baseMaxDurability' in data:
+            e.baseMaxDurability = data['baseMaxDurability']
+        else:
+            flat = sum(a.value for a in e.suffixes if a.stat == 'durability' and a.isFlat)
+            increased = sum(a.value / 100 for a in e.suffixes if a.stat == 'durability' and a.isIncreased and not a.isFlat)
+            e.baseMaxDurability = round(e.maxDurability / (1 + increased)) - flat
         e.durability = data.get('durability', e.maxDurability)
 
         return e
@@ -555,8 +499,13 @@ class Equipment(Item):
                 corruptedString += f"    |-> {da}\n"
         defenseString = ""
         if self.defenseType and self.defenseValue:
-            defenseFormatted = self.defenseType.replace('energy_shield', 'Energy Shield').title()
-            defenseString = f"\n[cyan]{defenseFormatted}:[/cyan] {self.defenseValue} (Base: {self.baseDefenseValue})"
+            if isHybrid(self.defenseType):
+                for part, value in self.defenseParts.items():
+                    partName = part.replace('energy_shield', 'Energy Shield').title()
+                    defenseString += f"\n[cyan]{partName}:[/cyan] {value} (Base: {self.baseDefenseParts.get(part, 0)})"
+            else:
+                defenseFormatted = self.defenseType.replace('energy_shield', 'Energy Shield').title()
+                defenseString = f"\n[cyan]{defenseFormatted}:[/cyan] {self.defenseValue} (Base: {self.baseDefenseValue})"
         damageString = ""
         if self.damage:
             typeStr = ""
@@ -646,11 +595,11 @@ class Equipment(Item):
             gained = maxGain
         if gained > 0:
             self.mastery += gained
-            console.print(f"[bold][gold1]Gained {gained}% Mastery[/gold1] on {self.name}. New Amount: [gold1]{self.mastery} / {cap}[/gold1][/bold]")
+            bus.emit(Narration(f"[bold][gold1]Gained {gained}% Mastery[/gold1] on {self.name}. New Amount: [gold1]{self.mastery} / {cap}[/gold1][/bold]"))
             self.update()
         else:
             self.mastery += gained
-            console.print(f"[bold][red1]Lost {abs(gained)}%[/red1] [gold1]Mastery[/gold1] on {self.name}. New Amount: [gold1]{self.mastery} / {cap}[/gold1][/bold]")
+            bus.emit(Narration(f"[bold][red1]Lost {abs(gained)}%[/red1] [gold1]Mastery[/gold1] on {self.name}. New Amount: [gold1]{self.mastery} / {cap}[/gold1][/bold]"))
 
     def applyMastery(self):
         for slot in self.prefixSlots + self.suffixSlots:
@@ -666,7 +615,16 @@ class Equipment(Item):
         excludedSuf = set()
 
         if hasattr(self, 'defenseType') and self.defenseValue > 0:
-            if self.defenseType == 'armour':
+            for hybrid in HYBRID_BASES: # a hybrid affix only rolls on a base that provides every defense it names
+                if not affixAllowed(self.defenseType, hybrid):
+                    excludedPre.add(f'added_{hybrid}')
+                    excludedPre.add(f'increased_{hybrid}')
+            if isHybrid(self.defenseType):
+                for pure in PURE_DEFENSES:
+                    if not provides(self.defenseType, pure):
+                        excludedPre.add(f'added_{pure}')
+                        excludedPre.add(f'increased_{pure}')
+            elif self.defenseType == 'armour':
                 excludedPre.add('added_evasion')
                 excludedPre.add('increased_evasion')
                 excludedPre.add('added_energy_shield')
@@ -689,226 +647,14 @@ class Equipment(Item):
             baseId = affix.id.rsplit('_t', 1)[0]
             excludedSuf.add(baseId)
 
+        limitAddedDamage(self.prefixes + self.suffixes, excludedPre)
+
         if self.rarity == ItemRarity.BLANK: # entropy 100% dead stat on blank items
             for entropyId in ('added_entropy', 'increased_entropy', 'entropy_resistance'):
                 excludedPre.add(entropyId)
                 excludedSuf.add(entropyId)
 
         return excludedPre, excludedSuf
-
-    @staticmethod
-    def _rollRangeValue(baseMin: float, baseMax: float, rarity: ItemRarity, level: int, halveForES: bool = False) -> int:
-        """Shared rarity/level scaling used by both the damage and defense base rolls."""
-        multiplier = RARITY_MULTIPLIERS.get(rarity, 1) + level / 100
-        if halveForES:
-            multiplier = round(multiplier / 2, 3)
-        return random.randint(int(baseMin * multiplier), int(baseMax * multiplier))
-
-    @staticmethod
-    def _calculateDefenseRoll(slot: str, level: int, rarity: ItemRarity, defenseType: str = None, className: Optional[str] = None) -> Tuple[Optional[str], int, dict, Optional[str]]:
-        if slot not in ARMOUR_SLOTS:
-            return None, 0, {}, None
-
-        selectedType = defenseType or random.choice(['armour', 'evasion', 'energy_shield'])
-        tiers = EQUIPMENT_BASES[EQUIPMENT_BASES_KEY.get(slot, slot)][selectedType]
-        tierName, tierData = _selectTier(tiers, level, className)
-
-        defenseValue = Equipment._rollRangeValue(
-            tierData['defenseMin'], tierData['defenseMax'], rarity, level, halveForES=(selectedType == 'energy_shield')
-        )
-        implicits = dict(tierData.get('implicits', {}))
-
-        return selectedType, defenseValue, implicits, tierName
-
-    WEAPON_HANDEDNESS_WEIGHTS = {'one_handed': 65, 'two_handed': 35}
-    WEAPON_TYPE_WEIGHTS = {
-        'one_handed': {'sword': 1, 'axe': 1, 'dagger': 1, 'mace': 1, 'claw': 1},
-        'two_handed': {'sword': 1, 'axe': 1, 'mace': 1, 'quarterstaff': 1, 'maul': 1, 'spear': 1},
-    }
-
-    @staticmethod
-    def _pickWeaponBase(level: int, className: Optional[str] = None) -> Tuple[bool, str, str, dict]:
-        """Returns (twoHanded, weaponType, tierName, tierData)."""
-        handedness = random.choices(
-            list(Equipment.WEAPON_HANDEDNESS_WEIGHTS),
-            weights=list(Equipment.WEAPON_HANDEDNESS_WEIGHTS.values()), k=1
-        )[0]
-        typeWeights = Equipment.WEAPON_TYPE_WEIGHTS[handedness]
-        weaponType = random.choices(list(typeWeights), weights=list(typeWeights.values()), k=1)[0]
-        tiers = EQUIPMENT_BASES['weapons'][handedness][weaponType]
-        tierName, tierData = _selectTier(tiers, level, className)
-        return handedness == 'two_handed', weaponType, tierName, tierData
-
-    @staticmethod
-    def _calculateDamageRoll(slot: str, level: int, rarity: ItemRarity, className: Optional[str] = None) -> Tuple[int, Optional[str], dict, bool, str, Optional[str]]:
-        if slot != 'weapon':
-            return 0, None, {}, False, None
-
-        twoHanded, weaponType, tierName, tierData = Equipment._pickWeaponBase(level, className)
-        damage = Equipment._rollRangeValue(tierData['damageMin'], tierData['damageMax'], rarity, level)
-
-        if random.random() <= 0.3:
-            damageType = random.choice(DAMAGE_TYPES)
-        else:
-            damageType = None
-
-        implicits = dict(tierData.get('implicits', {}))
-
-        return damage, damageType, implicits, twoHanded, weaponType, tierName
-
-    @staticmethod
-    def _rollImplicitRange(rng: dict) -> float:
-        if isinstance(rng['min'], float) or isinstance(rng['max'], float):
-            return round(random.uniform(rng['min'], rng['max']), 2)
-        return random.randint(rng['min'], rng['max'])
-
-    @staticmethod
-    def _pickFromFamilies(entries: dict, level: int, className: Optional[str] = None) -> Tuple[Optional[str], dict]:
-        families: Dict[str, dict] = {}
-        for name, data in entries.items():
-            statKey = next(iter(data['implicits']))
-            families.setdefault(statKey, {})[name] = data
-
-        eligibleFamilies = {
-            stat: fam for stat, fam in families.items()
-            if any(d['minLevel'] <= level and _classOk(d, className) for d in fam.values())
-        }
-        if not eligibleFamilies:
-            return None, {}
-
-        def familyWeight(fam: dict) -> float:
-            eligible = [d for d in fam.values() if d['minLevel'] <= level and _classOk(d, className)]
-            newest = max(eligible, key=lambda d: d['minLevel'])
-            return newest.get('weight', 100)
-
-        statOptions = list(eligibleFamilies.keys())
-        familyWeights = [familyWeight(eligibleFamilies[stat]) for stat in statOptions]
-        chosenStat = random.choices(statOptions, weights=familyWeights, k=1)[0]
-        tierName, tierData = _selectTier(eligibleFamilies[chosenStat], level, className)
-        value = Equipment._rollImplicitRange(tierData['implicits'][chosenStat])
-
-        result = {chosenStat: value}
-        for extraStat, extraVal in tierData.get('extraImplicits', {}).items():
-            result[extraStat] = Equipment._rollImplicitRange(extraVal) if isinstance(extraVal, dict) else extraVal
-
-        return tierName, result
-
-    @staticmethod
-    def _pickAccessoryImplicit(slot: str, level: int, className: Optional[str] = None) -> Tuple[Optional[str], dict]:
-        return Equipment._pickFromFamilies(EQUIPMENT_BASES[slot], level, className)
-
-    @staticmethod
-    def _pickSigilImplicit(level: int, className: Optional[str] = None) -> Tuple[Optional[str], dict, str]:
-        category = random.choice(['offensive', 'defensive'])
-        tierName, implicits = Equipment._pickFromFamilies(EQUIPMENT_BASES['sigil'][category], level, className)
-        return tierName, implicits, category
-
-    @staticmethod
-    def _rerollBaseType(item: 'Equipment') -> bool:
-        if not item.baseTypeName:
-            return False
-
-        if item.slot == 'weapon':
-            handedness = 'two_handed' if item.twoHanded else 'one_handed'
-            weaponTypes = EQUIPMENT_BASES['weapons'][handedness]
-
-            currentType, currentLevel, currentData = None, None, None
-            for wType, tiers in weaponTypes.items():
-                if item.baseTypeName in tiers:
-                    currentType, currentLevel, currentData = wType, tiers[item.baseTypeName]['minLevel'], tiers[item.baseTypeName]
-                    break
-            if currentType is None:
-                return False
-
-            currentClass = currentData.get('requiredClass')
-            candidates = [
-                (name, data) for wType, tiers in weaponTypes.items() if wType != currentType
-                for name, data in tiers.items()
-                if data['minLevel'] == currentLevel and data.get('requiredClass') == currentClass
-            ]
-            if not candidates:
-                return False
-
-            weights = [data.get('weight', 100) for _, data in candidates]
-            tierName, tierData = random.choices(candidates, weights=weights, k=1)[0]
-            item.baseDamage = Equipment._rollRangeValue(tierData['damageMin'], tierData['damageMax'], item.rarity, item.level)
-            item.baseDamage += tierData.get('implicits', {}).get('damage', 0)
-            item.damage = item.baseDamage
-            item.implicits = dict(tierData.get('implicits', {}))
-            item.baseTypeName = tierName
-            return True
-
-        if item.slot in ARMOUR_SLOTS:
-            poolKey = EQUIPMENT_BASES_KEY.get(item.slot, item.slot)
-            defenseTypes = EQUIPMENT_BASES[poolKey]
-
-            currentType, currentLevel, currentData = None, None, None
-            for dType, tiers in defenseTypes.items():
-                if item.baseTypeName in tiers:
-                    currentType, currentLevel, currentData = dType, tiers[item.baseTypeName]['minLevel'], tiers[item.baseTypeName]
-                    break
-            if currentType is None:
-                return False
-
-            currentClass = currentData.get('requiredClass')
-            candidates = [
-                (name, data, dType) for dType, tiers in defenseTypes.items() if dType != currentType
-                for name, data in tiers.items()
-                if data['minLevel'] == currentLevel and data.get('requiredClass') == currentClass
-            ]
-            if not candidates:
-                return False
-
-            weights = [data.get('weight', 100) for _, data, _ in candidates]
-            tierName, tierData, newType = random.choices(candidates, weights=weights, k=1)[0]
-            oldType = currentType
-            item.defenseType = newType
-            item.baseDefenseValue = Equipment._rollRangeValue(
-                tierData['defenseMin'], tierData['defenseMax'], item.rarity, item.level, halveForES=(newType == 'energy_shield')
-            )
-            item.implicits = dict(tierData.get('implicits', {}))
-            item.baseTypeName = tierName
-
-            from scripts.items.affixes import getTieredAffix
-            for slot in item.prefixSlots:
-                if slot.affix is None or slot.affix.stat != oldType:
-                    continue
-                version = 'added' if slot.affix.isFlat else 'increased'
-                newAffix = getTieredAffix(item.slot, 'prefixes', affixId=f'{version}_{newType}_t{slot.affix.tier}')
-                if newAffix is not None:
-                    newAffix.rollValue()
-                    slot.affix = newAffix
-
-            return True
-
-        if item.slot in ('ring', 'amulet'):
-            entries = EQUIPMENT_BASES[item.slot]
-            if item.baseTypeName not in entries:
-                return False
-            currentEntry = entries[item.baseTypeName]
-            currentLevel = currentEntry['minLevel']
-            currentStat = next(iter(item.implicits)) if item.implicits else None
-            currentClass = currentEntry.get('requiredClass')
-
-            candidates = [
-                (name, data) for name, data in entries.items()
-                if data['minLevel'] == currentLevel and next(iter(data['implicits'])) != currentStat
-                and data.get('requiredClass') == currentClass
-            ]
-            if not candidates:
-                return False
-
-            weights = [data.get('weight', 100) for _, data in candidates]
-            tierName, tierData = random.choices(candidates, weights=weights, k=1)[0]
-            chosenStat = next(iter(tierData['implicits']))
-            newImplicits = {chosenStat: Equipment._rollImplicitRange(tierData['implicits'][chosenStat])}
-            for extraStat, extraVal in tierData.get('extraImplicits', {}).items():
-                newImplicits[extraStat] = Equipment._rollImplicitRange(extraVal) if isinstance(extraVal, dict) else extraVal
-            item.implicits = newImplicits
-            item.baseTypeName = tierName
-            return True
-
-        return False
 
     def update(self):
         self._statsDirty = True
@@ -920,6 +666,41 @@ class Equipment(Item):
         self.calculateEntropyResistance()
         self.calculateTotalEntropy()
         self.calculateValue()
+        self._updatedSignature = self._stateSignature()
+
+    def _stateSignature(self):
+        slots = tuple(
+            (id(s.affix), s.affix.tier, s.affix.value, s.affix.locked) if s.affix else None
+            for s in self.prefixSlots + self.suffixSlots
+        )
+        implicits = repr(sorted(self.implicits.items(), key=lambda kv: kv[0]))
+        return (slots, len(self.prefixSlots), id(self.mythicAffix), self.level, self.mastery, self.rarity,
+                self.numPreserved, len(self.destabilisedAffixes), implicits, self.damageType, self.defenseType)
+
+    @property
+    def stale(self) -> bool:
+        return getattr(self, '_updatedSignature', None) != self._stateSignature()
+
+    def refreshIfStale(self) -> bool:
+        """Runs update() and renames the item if anything update() depends on changed since it last ran. Returns True if it did"""
+        if not self.stale:
+            return False
+        self.update()
+        self._generateName()
+        return True
+
+    def _slotsOfKind(self, kind: Optional[str]) -> List[AffixSlot]:
+        if kind == 'prefix':
+            return self.prefixSlots
+        if kind == 'suffix':
+            return self.suffixSlots
+        return self.prefixSlots + self.suffixSlots
+
+    def emptySlots(self, kind: Optional[str] = None) -> List[AffixSlot]:
+        return [s for s in self._slotsOfKind(kind) if s.isEmpty]
+
+    def filledSlots(self, kind: Optional[str] = None, unlocked: bool = False) -> List[AffixSlot]:
+        return [s for s in self._slotsOfKind(kind) if not s.isEmpty and not (unlocked and s.locked)]
 
     def _applyMythicDamageTypeLock(self):
         if not self.mythicAffix or self.slot != 'weapon':
@@ -940,7 +721,33 @@ class Equipment(Item):
                 bonus += cappedLevel * line.values.get('x', 0)
         return bonus
 
+    @property
+    def defenseParts(self) -> Dict[str, int]:
+        """The value of each defense this item provides: one entry for a pure base, two for a hybrid"""
+        if isHybrid(self.defenseType):
+            return self._defenseParts
+        return {self.defenseType: self.defenseValue} if self.defenseType else {}
+
+    def _recalculateHybridDefenses(self):
+        flat: Dict[str, float] = {}
+        increased: Dict[str, float] = {}
+        for affix in self.prefixes + self.destabilisedAffixes:
+            for stat in expandAffixStat(affix.stat):
+                if provides(self.defenseType, stat):
+                    if affix.isFlat:
+                        flat[stat] = flat.get(stat, 0) + affix.value
+                    elif affix.isIncreased:
+                        increased[stat] = increased.get(stat, 0) + affix.value / 100
+        for stat in defensePartsOf(self.defenseType):
+            flat[stat] = flat.get(stat, 0) + self._mythicScalingBonus(stat)
+        self._defenseParts = partValues(self.defenseType, self.baseDefenseParts, flat, increased, 1 + (self.mastery / 100))
+        self.defenseValue = sum(self._defenseParts.values())
+        self.baseDefenseValue = sum(self.baseDefenseParts.values())
+
     def recalculateDefenses(self):
+        if isHybrid(self.defenseType):
+            self._recalculateHybridDefenses()
+            return
         flat = 0
         increased = 0
         mastery = 1 + (self.mastery / 100)
@@ -960,6 +767,7 @@ class Equipment(Item):
         flat = 0
         increased = 0
         mastery = 1 + (self.mastery / 100)
+        typed: Dict[str, float] = {}
 
         for affix in self.prefixes + self.destabilisedAffixes:
             if affix.stat == 'damage':
@@ -967,10 +775,16 @@ class Equipment(Item):
                     flat += affix.value
                 elif affix.isIncreased:
                     increased += affix.value / 100
+            elif affix.stat in ADDED_DAMAGE_STATS:
+                flat += affix.value
+                damageType = ADDED_DAMAGE_STATS[affix.stat]
+                typed[damageType] = typed.get(damageType, 0) + affix.value
 
         flat += self._mythicScalingBonus('damage')
 
         self.damage = int(((self.baseDamage + flat) * (1 + increased)) * mastery)
+        flatTotal = self.baseDamage + flat
+        self.damageShares = {damageType: amount / flatTotal for damageType, amount in typed.items()} if flatTotal > 0 else {}
 
     def calculateTotalEntropy(self):
         if self.rarity == ItemRarity.BLANK:
@@ -1000,301 +814,6 @@ class Equipment(Item):
             self.entropyResistance -= 0.15 #15% resistance reduction from soulbound
         if self.numPreserved > 0:
             self.entropyResistance -= 0.1 * self.numPreserved #10% resistance reduction per preservation rune used
-
-    @staticmethod
-    def _boostAffixTier(affix: Affix, boost: int) -> Optional[Affix]:
-        """Returns a copy of affix rolled boost tiers higher (clamped to its own max tier), or None if it's already at/above that tier."""
-        from .affixes import getMaxAffixTier, getTieredAffix
-        kind = 'prefixes' if affix.kind == 'prefix' else 'suffixes'
-        baseId = affix.id.rsplit('_t', 1)[0]
-        maxTier = getMaxAffixTier(affix.slot, kind, affix.id, affixPool='affixes')
-        if not maxTier:
-            return None
-        targetTier = min(maxTier, affix.tier + boost)
-        if targetTier <= affix.tier:
-            return None
-        newAffix = getTieredAffix(affix.slot, kind, affixId=f"{baseId}_t{targetTier}", affixPool='affixes')
-        if newAffix:
-            newAffix.rollValue()
-        return newAffix
-
-    @staticmethod
-    def _generateEquipmentPiece(level: int, slot: str, rarity: ItemRarity, className: str = None, playerName: str = None,
-                                 market: bool = False, marketAffixChance: float = 0.3, nonMarketTierBoost: int = 0) -> 'Equipment':
-        def getAffixCounts(level, rarity):
-            bases = {
-                ItemRarity.COMMON: ([1], [1]),
-                ItemRarity.UNCOMMON: ([1, 2], [1, 2]),
-                ItemRarity.RARE: ([2], [2]),
-                ItemRarity.EPIC: ([2, 3], [2, 3]),
-                ItemRarity.LEGENDARY: ([3], [3]),
-                ItemRarity.MYTHIC: ([3, 3, 4], [3, 3, 4]) # 3 twice for a higher chance of 3, smaller chance of 4
-            }
-            basePrefixes, baseSuffixes = bases.get(rarity, (1, 1))
-            extra = level // 34 # +1 both affix slots every 34 levels
-            prefixes = random.choice(basePrefixes) + extra
-            suffixes = random.choice(baseSuffixes) + extra
-            return prefixes, suffixes
-
-        def calculateTierBias(level, rarity):
-            levelBias = min(0.5, level / 200)
-            rarityBias = {
-                ItemRarity.COMMON: 0.0,
-                ItemRarity.UNCOMMON: 0.05,
-                ItemRarity.RARE: 0.15,
-                ItemRarity.EPIC: 0.25,
-                ItemRarity.LEGENDARY: 0.40,
-                ItemRarity.MYTHIC: 0.5
-            }
-            totalBias = levelBias + rarityBias.get(rarity, 0.0)
-            return min(1.0, totalBias)
-
-        if slot == 'any':
-            slot = random.choice(['weapon', 'head', 'chest', 'legs', 'feet', 'ring', 'amulet'])
-
-        equipment = {
-            'slot': slot,
-            'rarity': rarity,
-            'level': level,
-            'durability': 100,
-            'maxDurability': 100,
-            'prefixes': [],
-            'suffixes': [],
-            'implicits': {},
-            'baseTypeName': None,
-            'twoHanded': False,
-        }
-
-        defenseType, defenseValue = None, 0
-        damageType, baseDamage = None, 0
-
-        if slot in ARMOUR_SLOTS:
-
-            defenseType, defenseValue, implicits, tierName = Equipment._calculateDefenseRoll(slot, level, rarity, className=className)
-
-            equipment['defenseType'] = defenseType
-            equipment['defenseValue'] = defenseValue
-            equipment['baseDefenseValue'] = defenseValue
-            equipment['implicits'] = implicits
-            equipment['baseTypeName'] = tierName
-
-        elif slot == 'weapon':
-            baseDamage, damageType, implicits, twoHanded, weaponType, tierName = Equipment._calculateDamageRoll(slot, level, rarity, className=className)
-            baseDamage += implicits.get('damage', 0)  # fold weapon 'damage' implicit into baseDamage once, here only
-
-            equipment['damage'] = baseDamage
-            equipment['baseDamage'] = baseDamage
-            equipment['damageType'] = damageType
-            equipment['implicits'] = implicits
-            equipment['baseTypeName'] = tierName
-            equipment['twoHanded'] = twoHanded
-
-        elif slot in ('ring', 'amulet'):
-            tierName, implicits = Equipment._pickAccessoryImplicit(slot, level, className)
-            equipment['implicits'] = implicits
-            equipment['baseTypeName'] = tierName
-
-        elif slot == 'sigil':
-            tierName, implicits, sigilType = Equipment._pickSigilImplicit(level, className)
-            equipment['implicits'] = implicits
-            equipment['baseTypeName'] = tierName
-            equipment['sigilType'] = sigilType
-
-        numPrefixes, numSuffixes = getAffixCounts(level, rarity)
-
-        prefixes = []
-        suffixes = []
-        excludedPrefixIds = set()
-        excludedSuffixIds = set()
-
-        equipment['mythicAffix'] = None
-        if rarity == ItemRarity.MYTHIC:
-            if slot == 'offhand':
-                mythicBucket = 'shield'
-            elif slot == 'sigil':
-                mythicBucket = f"sigil_{equipment['sigilType']}"
-            else:
-                mythicBucket = slot  # weapon/head/chest/legs/feet/ring/amulet all match their mythic bucket directly
-            equipment['mythicAffix'] = rollMythicAffix(mythicBucket, level, rarity)
-            if equipment['mythicAffix']:
-                for line in equipment['mythicAffix'].lines:
-                    if line.effect == 'affix_slot_bonus':
-                        bonus = int(line.values.get('x', 0))
-                        if line.meta.get('kind') == 'prefix':
-                            numPrefixes += bonus
-                        else:
-                            numSuffixes += bonus
-                    elif line.effect == 'damage_type_double':
-                        forcedType = line.meta.get('damage_type')
-                        if forcedType:
-                            equipment['damageType'] = forcedType
-
-        tierBias = calculateTierBias(level, rarity)
-
-        defenseType = equipment.get('defenseType', None)
-        if slot == 'weapon':
-            affixPoolKey = 'one_handed' if not equipment.get('twoHanded', False) else slot
-        elif slot == 'sigil':
-            affixPoolKey = f"sigil_{equipment['sigilType']}"
-        else:
-            affixPoolKey = slot
-
-        marketAffixes = 0
-        for _ in range(numPrefixes):
-            if market and (marketAffixes == 0 or random.random() < marketAffixChance):
-                affPool = 'market'
-                marketAffixes += 1
-            else:
-                affPool = 'affixes'
-            affix = rollAffix(affixPoolKey, 'prefixes', level, rarity, excludedPrefixIds, affixPool=affPool,
-                               tierBias=tierBias, defenseType=defenseType)
-            if affix and affPool == 'affixes' and nonMarketTierBoost > 0:
-                affix = Equipment._boostAffixTier(affix, nonMarketTierBoost) or affix
-            if affix:
-                prefixes.append(affix)
-                excludedPrefixIds.add(affix.id.rsplit('_t', 1)[0])
-
-        for _ in range(numSuffixes):
-            if market and (marketAffixes == 0 or random.random() < marketAffixChance):
-                affPool = 'market'
-                marketAffixes += 1
-            else:
-                affPool = 'affixes'
-            affix = rollAffix(affixPoolKey, 'suffix', level, rarity, excludedSuffixIds, affixPool=affPool,
-                               tierBias=tierBias, defenseType=defenseType)
-            if affix and affPool == 'affixes' and nonMarketTierBoost > 0:
-                affix = Equipment._boostAffixTier(affix, nonMarketTierBoost) or affix
-            if affix:
-                suffixes.append(affix)
-                excludedSuffixIds.add(affix.id.rsplit('_t', 1)[0])
-
-        equipment['prefixes'] = prefixes
-        equipment['suffixes'] = suffixes
-
-        if 'defenseType' in equipment and equipment.get('defenseValue', 0) > 0:
-            currentDefenseType = equipment['defenseType']
-            flatBonus = 0
-            increasedBonus = 0
-
-            for affix in prefixes: #only prefixes can increase defenses
-                if affix.stat == currentDefenseType:
-                    if affix.isFlat:
-                        flatBonus += affix.value
-                    elif affix.isIncreased:
-                        increasedBonus += affix.value / 100
-            
-            baseDefense = equipment['defenseValue']
-            equipment['defenseValue'] = int((baseDefense + flatBonus) * (1 + increasedBonus))
-
-        elif 'damage' in equipment and equipment.get('damage', 0) > 0:
-            currentDamge = equipment['damage']
-            flatBonus = 0
-            increasedBonus = 0
-
-            for affix in prefixes: #only prefixes increase damage
-                if affix.stat == 'damage':
-                    if affix.isFlat:
-                        flatBonus += affix.value
-                    elif affix.isIncreased:
-                        increasedBonus += affix.value / 100
-
-            equipment['damage'] = round((currentDamge + flatBonus) * (1 + increasedBonus))
-
-        if equipment['slot'] in ARMOUR_SLOTS:
-            e = Equipment(
-                equipment['slot'],
-                equipment['rarity'],
-                {'defenseType': equipment['defenseType'], 'baseDefenseValue': equipment['baseDefenseValue'], 'defenseValue': equipment['defenseValue']},
-                {},
-                equipment['implicits'],
-                equipment['prefixes'],
-                equipment['suffixes'],
-                numPrefixes,
-                numSuffixes,
-                equipment['level'],
-                baseTypeName=equipment['baseTypeName']
-            )
-        elif equipment['slot'] == 'weapon':
-            e = Equipment(
-                equipment['slot'],
-                equipment['rarity'],
-                {},
-                {'damage': equipment['damage'], 'baseDamage': equipment['baseDamage'], 'damageType': equipment['damageType'], 'twoHanded': equipment['twoHanded']},
-                equipment['implicits'],
-                equipment['prefixes'],
-                equipment['suffixes'],
-                numPrefixes,
-                numSuffixes,
-                equipment['level'],
-                baseTypeName=equipment['baseTypeName']
-            )
-        else:
-            e = Equipment(
-                equipment['slot'],
-                equipment['rarity'],
-                {},
-                {},
-                equipment['implicits'],
-                equipment['prefixes'],
-                equipment['suffixes'],
-                numPrefixes,
-                numSuffixes,
-                equipment['level'],
-                baseTypeName=equipment['baseTypeName']
-            )
-
-        e.mythicAffix = equipment.get('mythicAffix')
-        if e.mythicAffix:
-            e._generateName()  # __init__ generated the name before mythicAffix was assigned
-
-        e.update()
-        e.durability = e.maxDurability
-
-        if playerName is not None:
-            reportItem(e, playerName)
-
-        return e
-
-    @staticmethod
-    def _generateBlankEquipmentPiece(level: int, slot: str, className: str = None, playerName: str = None) -> 'Equipment':
-        if slot == 'any':
-            slot = random.choice(['weapon', 'head', 'chest', 'legs', 'feet', 'ring', 'amulet'])
-
-        baseTypeName = None
-        twoHanded = False
-        defenseType, defenseValue = None, 0
-        damageType, baseDamage = None, 0
-        implicits = {}
-
-        if slot in ARMOUR_SLOTS:
-            defenseType, defenseValue, implicits, baseTypeName = Equipment._calculateDefenseRoll(slot, level, ItemRarity.BLANK, className=className)
-        elif slot == 'weapon':
-            baseDamage, damageType, implicits, twoHanded, _, baseTypeName = Equipment._calculateDamageRoll(slot, level, ItemRarity.BLANK, className=className)
-            baseDamage += implicits.get('damage', 0)  # fold weapon 'damage' implicit into baseDamage once, here only - matches _generateEquipmentPiece
-        elif slot in ('ring', 'amulet'):
-            baseTypeName, implicits = Equipment._pickAccessoryImplicit(slot, level, className)
-        elif slot == 'sigil':
-            baseTypeName, implicits, _ = Equipment._pickSigilImplicit(level, className)
-
-        e = Equipment(
-            slot,
-            ItemRarity.BLANK,
-            {'defenseType': defenseType, 'defenseValue': defenseValue, 'baseDefenseValue': defenseValue},
-            {'damage': baseDamage, 'baseDamage': baseDamage, 'damageType': damageType, 'twoHanded': twoHanded},
-            implicits,
-            [], [],
-            4, 4,
-            level,
-            maxEntropy=float('inf'),
-            baseTypeName=baseTypeName,
-        )
-        e.update()
-        e.durability = e.maxDurability
-
-        if playerName is not None:
-            reportItem(e, playerName)
-
-        return e
 
     def _generateName(self):
         if self.rarity == ItemRarity.BLANK and getattr(self, 'blankCuratedHand', None) is None:
@@ -1425,7 +944,7 @@ class Equipment(Item):
                         }
             for k, v in newStats.items(): # k = stat, v = value
                 comparison += f"\n[success] [+] {v} {k}[/success]"
-        console.print()
+        bus.emit(Narration(""))
         if len(oldStats) > 0:
             comparison += "\n[bold red3 underline]Losses:[/bold red3 underline]"
             oldStats = {a.stat.replace('_', ' ').title(): a.value for a in oldStats
@@ -1441,7 +960,7 @@ class Equipment(Item):
         durabilityLoss = max(1, amount // 10) #1 durability loss per 10 damage
         self.durability = max(0, self.durability - durabilityLoss)
         if self.durability <= 0:
-            console.print(f"  - {self.name} is broken and needs repair.")
+            bus.emit(Narration(f"  - {self.name} is broken and needs repair."))
 
     def repair(self, amount: int = None):
         if amount is None:
@@ -1475,7 +994,7 @@ class Equipment(Item):
 
     def addEntropy(self, amount: float = 0.0):
         if self.entropyPreserved and amount > 0:
-            console.print('[green1]Your Preservation Rune prevents your item from gaining entropy![/green1]')
+            bus.emit(Narration('[green1]Your Preservation Rune prevents your item from gaining entropy![/green1]'))
             self.entropyPreserved = False
             amount = 0
         if amount > 0:

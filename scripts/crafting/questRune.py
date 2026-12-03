@@ -103,12 +103,8 @@ class DuplicatingGrowthRune(BaseGrowthRune):
     minItemLevel = 20
     successEntropy = 0.2
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
         if item.level < self.minItemLevel:
             return CraftResult(
                 outcome=CraftOutcome.NO_EFFECT,
@@ -129,7 +125,7 @@ class DuplicatingGrowthRune(BaseGrowthRune):
                     categoryWeights[cat] = categoryWeights.get(cat, 0) + 1
 
         if not categoryWeights:
-            super().apply(item, player=None)
+            super().craft(item, player=None)
 
         equipType = resolveAffixPoolKey(item)
         affixType = 'prefixes' if slot.kind == 'prefix' else 'suffixes'
@@ -200,12 +196,8 @@ class ImitatingGrowthRune(BaseGrowthRune):
     minItemLevel = 30
     successEntropy = 0.2
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
         if item.level < self.minItemLevel:
             return CraftResult(
                 outcome=CraftOutcome.NO_EFFECT,
@@ -292,18 +284,10 @@ class ProtectiveGrowthRune(BaseGrowthRune):
     minItemLevel = 15
     successEntropy = 0.1
 
-    def getRandomEmptySlot(self, item):
-        emptySuffixes = [s for s in item.suffixSlots if s.isEmpty]
-        if not emptySuffixes:
-            return None
-        return random.choice(emptySuffixes)
+    emptySlotKind = 'suffix'
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
 
         if self.minItemLevel is not None and item.level < self.minItemLevel:
             return CraftResult(
@@ -421,9 +405,8 @@ class TemperingRune(CraftingItem):
     minItemLevel = 15
     successEntropy = 0.12
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(outcome=CraftOutcome.NO_EFFECT, message='Item cannot be modified')
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
         if item.level < self.minItemLevel:
             return CraftResult(outcome=CraftOutcome.NO_EFFECT, message='Item level is too low')
 
@@ -476,9 +459,8 @@ class SiphonRune(CraftingItem):
     minItemLevel = 30
     successEntropy = 0.15
 
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(outcome=CraftOutcome.NO_EFFECT, message='Item cannot be modified')
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
         if item.level < self.minItemLevel:
             return CraftResult(outcome=CraftOutcome.NO_EFFECT, message='Item level is too low')
 

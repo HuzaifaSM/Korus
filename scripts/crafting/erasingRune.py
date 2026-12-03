@@ -26,7 +26,7 @@ class BaseErasingRune(CraftingItem):
         return rune
 
     def getRemovableSlots(self, item):
-        slots = [s for s in item.prefixSlots + item.suffixSlots if not s.isEmpty and not s.locked]
+        slots = item.filledSlots(unlocked=True)
 
         if self.minAffixLevel is not None:
             slots = [s for s in slots if s.affix.levelReq >= self.minAffixLevel]
@@ -36,12 +36,8 @@ class BaseErasingRune(CraftingItem):
 
         return slots
     
-    def apply(self, item, player=None) -> CraftResult:
-        if not item.craftable:
-            return CraftResult(
-                outcome=CraftOutcome.NO_EFFECT,
-                message='Item cannot be modified'
-            )
+    checksItemLevel = False
+    def craft(self, item, player=None) -> CraftResult:
         
         if self.minItemLevel > item.level:
             return CraftResult(
@@ -134,7 +130,7 @@ class ConsumingErasingRune(BaseErasingRune):
 
     def getRemovableSlots(self, item):
         slots = super().getRemovableSlots(item)
-        if not slots:
+        if len(slots) < 2:
             return []
         affixes = sorted(slots, key=lambda s: s.affix.levelReq)
         af1, af2 = affixes[0], affixes[1]
@@ -202,7 +198,7 @@ class PrefixErasingRune(BaseErasingRune):
     dropWeight = 300
 
     def getRemovableSlots(self, item):
-        slots = [s for s in item.prefixSlots if not s.isEmpty and not s.locked]
+        slots = item.filledSlots('prefix', unlocked=True)
         if self.maxAffixLevel is not None:
             slots = [s for s in slots if s.affix.levelReq <= self.maxAffixLevel]
         return slots
@@ -234,7 +230,7 @@ class SuffixErasingRune(BaseErasingRune):
     dropWeight = 300
 
     def getRemovableSlots(self, item):
-        slots = [s for s in item.suffixSlots if not s.isEmpty and not s.locked]
+        slots = item.filledSlots('suffix', unlocked=True)
         if self.maxAffixLevel is not None:
             slots = [s for s in slots if s.affix.levelReq <= self.maxAffixLevel]
         return slots

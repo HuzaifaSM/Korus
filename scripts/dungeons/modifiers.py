@@ -1,7 +1,7 @@
 import json
 import random
-from os.path import exists
 from typing import Dict, List
+from ..paths import rootPath
 
 class DungeonModifier:
     def __init__(self, name: str, modType: str, effect: str, value, description: str, weight: int = 1):
@@ -16,8 +16,7 @@ class DungeonModifier:
         return f"<{self.name} ({self.modType})>"
 
 def _loadModifierData() -> Dict:
-    fp = 'Korus/scripts/dungeons/data/modifiers.json' if exists('Korus') else 'scripts/dungeons/data/modifiers.json'
-    with open(fp, 'r') as f:
+    with open(rootPath('scripts', 'dungeons', 'data', 'modifiers.json'), 'r') as f:
         return json.load(f)
 
 def _buildPools(modType: str, data: Dict) -> Dict[str, List[DungeonModifier]]:
