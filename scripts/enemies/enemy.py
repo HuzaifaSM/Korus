@@ -230,6 +230,7 @@ class Enemy(Entity):
         self.carved = 0
         self.taunting = False
         self.tauntTurns = 0
+        self.barbs = 0
 
         self._generateAffixes()
         self._generateEquipment(playerClass, playerName)
@@ -321,6 +322,9 @@ class Enemy(Entity):
         self.tauntTurns = max(self.tauntTurns, turns)
         bus.emit(Narration(f"[warning]{self._name} demands your attention - single-target abilities will be forced onto it![/warning]"))
 
+    def applyBarbs(self, amount: int):
+        self.barbs += amount
+
     def _recalculateStats(self, doPrint = True, inCombat = False):
         super()._recalculateStats(doPrint, inCombat)
         if self.ruin > 0:
@@ -347,6 +351,11 @@ class Enemy(Entity):
 
         if self.phasedTurns > 0:
             damageDealt = damageDealt * 0.9
+
+        if self.barbs > 0:
+            selfDmg = 0.01 * self._maxHealth
+            self.damage(selfDmg, 'physical', self.combatUnit)
+            self.barbs //= 2
 
         hit.damage = damageDealt
         hit.retype(damageType)

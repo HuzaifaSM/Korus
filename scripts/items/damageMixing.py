@@ -9,7 +9,7 @@ order: every conversion first, then every gain
 """
 from __future__ import annotations
 from typing import Dict, List, Tuple, TYPE_CHECKING
-from ..stats import MIXING_STATS, damageGroupMembers
+from ..stats import MIXING_STATS, INCREASED_DAMAGE_STATS, damageGroupMembers
 if TYPE_CHECKING:
     from ..hit import Hit
 
@@ -72,3 +72,17 @@ def applyAddedDamage(hit: Hit, entity) -> None:
         moved = total * share
         hit.add(mainType, -moved)
         hit.add(damageType, moved)
+
+
+def applyIncreasedDamage(hit: Hit, entity) -> float:
+    """Scales each damage type in the hit by the entity's increased damage of that type (gear and modifiers, added together per type).
+    Run after the mix is built, so damage gained as extra or converted into a type is increased by it too. Returns how much damage it added."""
+    totalBefore = hit.total
+    for statKey, damageType in INCREASED_DAMAGE_STATS.items():
+        amount = hit.parts.get(damageType, 0.0)
+        if amount <= 0:
+            continue
+        percent = entity._stats['Bonuses'].get(statKey, 0) + entity.modifiers.total(statKey)
+        if percent != 0:
+            hit.add(damageType, amount * percent / 100)
+    return hit.total - totalBefore

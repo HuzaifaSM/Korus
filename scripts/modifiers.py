@@ -30,7 +30,7 @@ class ModifierStack:
             return Lifetime.PERMANENT if permanent else Lifetime.COMBAT
         return lifetime
 
-    def set(self, source: str, stat: str, value: float, permanent: bool = True, lifetime: Optional[str] = None):
+    def set(self, source: str, stat: str, value: float, permanent: bool = True, lifetime: Optional[Lifetime] = None):
         """replaces whatever this source was giving to this stat, a value of 0 removes it.
         `permanent=False` means until combat ends; `lifetime=TURN` means until the entity's turn ends"""
         STATS.get(stat)
@@ -39,7 +39,7 @@ class ModifierStack:
         else:
             self._modifiers[(source, stat)] = Modifier(stat, value, source, self._lifetime(permanent, lifetime))
 
-    def add(self, source: str, stat: str, value: float, permanent: bool = True, lifetime: Optional[str] = None):
+    def add(self, source: str, stat: str, value: float, permanent: bool = True, lifetime: Optional[Lifetime] = None):
         """stacks on top of what this source is already giving, for buffs that build up"""
         current = self._modifiers.get((source, stat))
         self.set(source, stat, (current.value if current else 0) + value, permanent, lifetime)

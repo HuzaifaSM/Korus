@@ -136,6 +136,11 @@ for _key, (_kind, _source, _target) in MIXING_STATS.items():
 ADDED_DAMAGE_STATS: Dict[str, str] = {f'added_{_damageType}_damage': _damageType for _damageType in DAMAGE_TYPES} # stat key -> damage type
 STATS.add(*ADDED_DAMAGE_STATS)
 
+# percentage increased damage of one type. Applied to that type's share of an attack once its mix is built (see items/damageMixing.py),
+# so damage gained as extra or converted into a type is increased by it too
+INCREASED_DAMAGE_STATS: Dict[str, str] = {f'increased_{_damageType}_damage': _damageType for _damageType in DAMAGE_TYPES} # stat key -> damage type
+STATS.add(*INCREASED_DAMAGE_STATS, percent=True, bonus=True)
+
 STATS.add('crit_chance', 'crit_multi', percent=True, divisor=100, bonus=True)
 STATS.add('stun_avoidance', 'crit_resistance', percent=True, cap=100, bonus=True)
 STATS.add('resistance_penetration', percent=True, cap=200, bonus=True)
@@ -144,7 +149,7 @@ STATS.add('enemy_quantity', cap=100, bonus=True)
 STATS.add('healing_magnitude', default=100, bonus=True)
 
 STATS.add(
-    'ailment_avoidance', 'crit_chance_when_faster', 'lifesteal', 'damage_reduction', 'increased_defenses',
+    'ailment_avoidance', 'crit_chance_when_faster', 'lifesteal', 'damage_reduction', 'increased_damage_reduction', 'increased_defenses',
     'chance_to_bleed', 'chance_to_multihit', 'chance_to_apply_vulnerable', 'chance_to_apply_exposed', 'chance_to_stun',
     'buff_effect_increased_low_hp', 'mana_cost_reduced', 'mana_damage_return_increased',
     'insanity_swing_increased', 'insanity_penalty_reduction', 'insanity_extreme_effect_increased',
@@ -155,12 +160,12 @@ STATS.add(
 
 STATS.add(
     'added_armour', 'added_evasion', 'added_energy_shield', 'increased_armour', 'increased_evasion', 'increased_energy_shield',
-        'increased_crit_chance', 'increased_crit_multi', 'increased_damage_reduction',
+        'increased_crit_chance', 'increased_crit_multi',
 )
 
 STATS.add(
     'item_rarity', 'item_quantity', 'xp_gain', 'gold_gain', 'added_multihits', 'hp_regen', 'stamina_regen',
-    'added_damage', 'increased_damage', 'increased_health', 'health_on_hit', 'health_on_kill',
+    'added_damage', 'increased_damage', 'increased_health', 'added_health', 'health_on_hit', 'health_on_kill',
     'stamina_on_hit', 'stamina_on_kill', 'thorns', 'execute_threshold', 'less_damage_taken',
     'increased_damage_taken', 'ability_cost_multiplier',
     'rage_gain_on_attack', 'rage_gain_on_hit', 'max_rage', 'mastery_gain_flat', 'beast_form_damage_flat',
@@ -193,9 +198,10 @@ ADJUSTABLE_STATS = (
     'speed', 'crit_chance', 'crit_multi', 'stun_avoidance', 'crit_resistance', 'resistance_penetration', 'chance_to_block',
     'enemy_quantity', 'healing_magnitude', 'ailment_avoidance', 'lifesteal', 'damage_reduction', 'increased_defenses',
     'chance_to_bleed', 'chance_to_multihit', 'chance_to_apply_vulnerable', 'chance_to_apply_exposed', 'chance_to_stun',
-    'added_multihits', 'hp_regen', 'stamina_regen', 'added_damage', 'increased_damage', 'increased_health', 'thorns',
+    'added_multihits', 'hp_regen', 'stamina_regen', 'added_damage', 'increased_damage', 'increased_health', 'added_health', 'thorns',
     'execute_threshold', 'less_damage_taken', 'added_armour', 'added_evasion', 'added_energy_shield', 'increased_armour',
     'increased_evasion', 'increased_energy_shield', 'increased_crit_chance', 'increased_crit_multi', 'increased_damage_reduction',
+    *INCREASED_DAMAGE_STATS,
 )
 
 def adjustableDefaults() -> Dict[str, float]:

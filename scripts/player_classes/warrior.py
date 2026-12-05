@@ -462,4 +462,3 @@ class Warrior(Player):
         self.gainClassAbilities(True)
         return True
 
-...

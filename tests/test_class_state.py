@@ -43,11 +43,14 @@ def test_combat_values_come_back_when_combat_is_reset(name, cls):
 @pytest.mark.parametrize("name,cls", CLASS_LIST, ids=CLASS_IDS)
 def test_init_values_are_left_alone_when_combat_is_reset(name, cls):
     player = cls("State")
-    sentinel = object()
+    changed = {}
     for attribute in cls.INIT_VALUES:
-        setattr(player, attribute, sentinel)
+        current = getattr(player, attribute)
+        # a number stays a number: some combat values are worked out from init values (a Husk's health sections)
+        changed[attribute] = current + 3 if isinstance(current, (int, float)) and not isinstance(current, bool) else object()
+        setattr(player, attribute, changed[attribute])
     player._resetCombat()
-    assert all(getattr(player, attribute) is sentinel for attribute in cls.INIT_VALUES)
+    assert all(getattr(player, attribute) is changed[attribute] for attribute in cls.INIT_VALUES)
 
 @pytest.mark.parametrize("name,cls", CLASS_LIST, ids=CLASS_IDS)
 def test_ending_combat_resets_it(name, cls, monkeypatch):

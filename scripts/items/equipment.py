@@ -615,15 +615,14 @@ class Equipment(Item):
         excludedSuf = set()
 
         if hasattr(self, 'defenseType') and self.defenseValue > 0:
-            for hybrid in HYBRID_BASES: # a hybrid affix only rolls on a base that provides every defense it names
+            for hybrid in HYBRID_BASES: # a hybrid affix only rolls on the hybrid base that names it
                 if not affixAllowed(self.defenseType, hybrid):
                     excludedPre.add(f'added_{hybrid}')
                     excludedPre.add(f'increased_{hybrid}')
             if isHybrid(self.defenseType):
-                for pure in PURE_DEFENSES:
-                    if not provides(self.defenseType, pure):
-                        excludedPre.add(f'added_{pure}')
-                        excludedPre.add(f'increased_{pure}')
+                for pure in PURE_DEFENSES: # a hybrid base rolls only its own hybrid affix
+                    excludedPre.add(f'added_{pure}')
+                    excludedPre.add(f'increased_{pure}')
             elif self.defenseType == 'armour':
                 excludedPre.add('added_evasion')
                 excludedPre.add('increased_evasion')

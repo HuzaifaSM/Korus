@@ -8,6 +8,7 @@ from .cultist import Cultist, CULTIST_DESCRIPTIONS
 from .wanderer import Wanderer, WANDERER_DESCRIPTIONS
 from .spectre import Spectre, SPECTRE_DESCRIPTIONS
 from .wretch import Wretch, WRETCH_DESCRIPTIONS
+from .husk import Husk, HUSK_DESCRIPTIONS
 from .marauder import Marauder, MARAUDER_DESCRIPTIONS
 from .tempest import Tempest, TEMPEST_DESCRIPTIONS
 
@@ -17,6 +18,7 @@ CLASSES: Dict[str, Player] = {
     "Cultist": Cultist,
     "Druid": Druid,
     "Fighter": Fighter,
+    "Husk": Husk,
     "Mage": Mage,
     "Marauder": Marauder,
     "Paladin": Paladin,
@@ -33,6 +35,8 @@ DESCRIPTIONS = {
     "Druid": DRUID_DESCRIPTIONS,
 
     "Fighter": FIGHTER_DESCRIPTIONS,
+
+    "Husk": HUSK_DESCRIPTIONS,
 
     "Mage": MAGE_DESCRIPTIONS,
 

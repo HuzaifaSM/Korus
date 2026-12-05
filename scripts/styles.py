@@ -100,6 +100,7 @@ KORUS_THEME = Theme({
     "class_mage": "purple bold",
     "class_wanderer": "bright_magenta bold",
     "class_wretch": "magenta bold",
+    "class_husk": "rosy_brown bold",
     "class_paladin": "gold1 bold",
     "class_spectre": "grey85 bold",
     "class_cultist": "dark_magenta bold",
@@ -140,6 +141,13 @@ KORUS_THEME = Theme({
     "asc_abyssal": "magenta3 bold",
     "asc_warper": "hot_pink3 bold",
     "asc_mindbreaker": "deep_pink2 bold",
+
+    # Husk ascendancy family
+    "asc_carapace": "dark_sea_green4 bold",
+    "asc_ironhide": "light_slate_grey bold",
+    "asc_chrysalis": "dark_olive_green3 bold",
+    "asc_molt": "light_pink3 bold",
+    "asc_exuviae": "wheat4 bold",
 
     # Wretch ascendancy family
     "asc_exsanguinator": "indian_red bold",
@@ -281,6 +289,12 @@ KEYWORDS: Dict[str, str] = {
     "Phased": "asc_phantasm", "Shifting": "asc_phantasm",
     "Intangible": "asc_revenant", "Intangibility": "asc_revenant",
     "Fading": "asc_wraith",
+
+    # Husk ascendancy mechanics
+    "Temper": "class_husk", "Health Section": "class_husk", "Health Sections": "class_husk",
+    "Plated": "asc_carapace", "Barb": "asc_carapace", "Barbs": "asc_carapace",
+    "Steeled": "asc_ironhide", "Engorged": "asc_ironhide", "Melded": "asc_ironhide",
+    "Skin": "asc_molt", "Decay": "asc_molt", "Rend": "asc_molt", "Regrow": "asc_molt", "Harden": "asc_molt",
 
     # Wretch ascendancy mechanics
     "Blood Scent": "asc_plaguebearer",
@@ -593,10 +607,14 @@ def formatStatChange(value: float) -> str:
     else:
         return f"[dim]{value}[/dim]"
     
-def createHealthBar(current: int, maximum: int, width: int = 20) -> str:
+def healthSections(entity) -> int:
+    """how many sections an entity's health bar is split into: a Husk's Health Sections, one for everything else"""
+    return entity.totalHealthSections if getattr(entity, 'className', None) == 'Husk' else 1
+
+def createHealthBar(current: int, maximum: int, width: int = 20, sections: int = 1) -> str:
+    """more than one section splits the bar with dividers, the bar stays `width` characters long.
+    Each section holds an equal share of max health and fills from the left, like the whole bar does"""
     percentage = current / maximum if maximum > 0 else 0
-    filled = int(width * percentage)
-    empty = width - filled
 
     if percentage > 0.6:
         colour = "green"
@@ -604,9 +622,21 @@ def createHealthBar(current: int, maximum: int, width: int = 20) -> str:
         colour = "yellow"
     else:
         colour = "red"
-    
-    bar = f"[{colour}]{'■' * filled}[/{colour}][dim]{'□' * empty}[/dim]"
-    return f"{bar} [{current}/{maximum}]"
+
+    if sections <= 1 or width < sections * 2 - 1:
+        filled = int(width * percentage)
+        empty = width - filled
+        bar = f"[{colour}]{'■' * filled}[/{colour}][dim]{'□' * empty}[/dim]"
+        return f"{bar} [{current}/{maximum}]"
+
+    cells = width - (sections - 1) # a character per divider comes out of the bar's length
+    sizes = [cells // sections + (1 if i < cells % sections else 0) for i in range(sections)]
+    parts = []
+    for i, size in enumerate(sizes): # i = 0 is the lowest section, on the left
+        sectionFill = (current - i * maximum / sections) / (maximum / sections) if maximum > 0 else 0
+        filled = int(size * max(0, min(1, sectionFill)))
+        parts.append(f"[{colour}]{'■' * filled}[/{colour}][dim]{'□' * (size - filled)}[/dim]")
+    return f"{'[dim]│[/dim]'.join(parts)} [{current}/{maximum}]"
 
 def createStaminaBar(current: int, maximum: int, width: int = 20) -> str:
     percentage = current / maximum if maximum > 0 else 0
@@ -681,7 +711,7 @@ def createEquipmentStoragePages(equipmentList: list, itemsPerColumn: int = 5, re
     return pages
 
 def displayCombatStatus(player, enemies: list):
-    playerHP = createHealthBar(player._health, player._maxHealth, width=15)
+    playerHP = createHealthBar(player._health, player._maxHealth, width=15, sections=healthSections(player))
     playerInfo = f"[bold cyan]{player._name}[/bold cyan] (Lv. {player._level})\n"
     playerInfo += f"HP: {playerHP}\n"
     playerInfo += f"DMG: [damage]{player._damage}[/damage] | "
@@ -879,6 +909,24 @@ def formatPlayerMechanics(player, col: list) -> list:
         elif player._ascendancy == 'Annihilist':
             col.append(f"[asc_annihilist]Annihilation:[/asc_annihilist] {player.annihilation}")
 
+    elif player.className == 'Husk':
+        current, _, missing = player.calculateHealthSections()
+        col.append(f"[class_husk]Health Section:[/class_husk] {current}/{player.totalHealthSections}")
+        temperCap = f"/{player.maxTemper}" if player.maxTemper else ""
+        col.append(f"[class_husk]Temper:[/class_husk] {player.temper}{temperCap}")
+        if player._ascendancy == 'Carapace':
+            col.append(f"[asc_carapace]Plated:[/asc_carapace] {player.plated}/{player.maxPlated}")
+        elif player._ascendancy == 'Ironhide':
+            state = 'Steeled' if player.steeled else 'Engorged' if player.engorged else 'Melded' if player.melded else None
+            if state:
+                col.append(f"[asc_ironhide underline]{state}[/asc_ironhide underline]")
+        elif player._ascendancy == 'Molt':
+            col.append(f"[asc_molt]Skin:[/asc_molt] {player.skin}/{player.maxSkin}")
+            if player.moltDecayTurns > 0:
+                col.append(f"[asc_molt underline]Decayed[/asc_molt underline] for {player.moltDecayTurns} turn{'s' if player.moltDecayTurns > 1 else ''}")
+        elif player._ascendancy == 'Chrysalis' and player.chrysalisState:
+            col.append(f"[asc_chrysalis]Chrysalis State:[/asc_chrysalis] {player.chrysalisState}")
+
     elif player.className == 'Wanderer':
         wandererStateStr = "Radiance" if player.radiance else "Devastation" if player.devastation else ""
         if player._ascendancy == 'Manifestation' and player.transcendence:
@@ -1029,6 +1077,8 @@ def formatEntityMechanics(entity, col: list) -> list:
     if entity.bloodSpike > 0:
         executeHp = int(entity._maxHealth * 0.02 * entity.bloodSpike)
         col.append(f"[resource]Blood Spikes:[/resource] {entity.bloodSpike} (Execute at {executeHp} HP)")
+    if getattr(entity, "barbs", 0) > 0:
+        col.append(f"[asc_carapace]Barbs:[/asc_carapace] {entity.barbs}")
     if entity.necrosis > 0:
         col.append(f"[asc_necrose]Necrosis:[/asc_necrose] {entity.necrosis}")
     if entity.crush > 0:
@@ -1065,7 +1115,7 @@ def createCombatStatusTable(player, enemies: List) -> Table:
         col.append(f"[bold]Class:[/bold] {classStr}")
 
         width = 15 if isPlayer else 10
-        healthBar = createHealthBar(entity._health, entity._maxHealth, width)
+        healthBar = createHealthBar(entity._health, entity._maxHealth, width, healthSections(entity))
         col.append(f"[health]Health:[/health]  {healthBar}")
         if entity.energyShield > 0 and entity.maxEnergyShield > 0:
             col.append(f"[energy_shield]Energy Shield:[/energy_shield] {entity.energyShield}/{entity.maxEnergyShield}")

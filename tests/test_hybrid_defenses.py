@@ -33,7 +33,7 @@ def test_parts_and_providing():
 
 def test_affix_eligibility():
     assert defenses.affixAllowed('armour', 'armour') and not defenses.affixAllowed('armour', 'evasion')
-    assert defenses.affixAllowed('armour_evasion', 'armour') and defenses.affixAllowed('armour_evasion', 'evasion')
+    assert not defenses.affixAllowed('armour_evasion', 'armour') and not defenses.affixAllowed('armour_evasion', 'evasion') # a hybrid base rolls only the hybrid affix
     assert not defenses.affixAllowed('armour_evasion', 'energy_shield')
     assert defenses.affixAllowed('armour_evasion', 'armour_evasion')
     assert not defenses.affixAllowed('armour', 'armour_evasion')
@@ -163,20 +163,7 @@ def test_serialise_round_trip(allHybrid):
 def test_excluded_affixes_for_a_hybrid_base():
     item = _hybridItem('armour_evasion')
     pre, _ = item.getExcludedIds()
-    assert 'added_energy_shield' in pre and 'increased_armour_energy_shield' in pre and 'added_armour_evasion' not in pre
-
-def test_reroll_leaves_hybrid_bases_alone(allHybrid):
-    random.seed(1)
-    item = _make('head')
-    assert EquipmentFactory._rerollArmourBase(item) is False
-
-def test_pure_reroll_never_becomes_hybrid(monkeypatch):
-    monkeypatch.setattr('scripts.items.equipmentFactory.HYBRID_BASE_CHANCE', 0)
-    random.seed(9)
-    for _ in range(40):
-        item = _make('head', 30)
-        if EquipmentFactory._rerollArmourBase(item):
-            assert not defenses.isHybrid(item.defenseType)
+    assert {'added_armour', 'increased_evasion', 'added_energy_shield', 'increased_armour_energy_shield'} <= pre and 'added_armour_evasion' not in pre
 
 def test_the_item_shows_both_defenses(allHybrid):
     random.seed(5)
@@ -184,3 +171,29 @@ def test_the_item_shows_both_defenses(allHybrid):
     shown = str(item)
     for part in defenses.parts(item.defenseType):
         assert part.replace('energy_shield', 'Energy Shield').title() in shown
+
+
+def test_base_type_rune_moves_between_pure_and_hybrid_bases_and_converts_affixes():
+    import random
+    from scripts.items.equipmentFactory import EquipmentFactory
+    from scripts.items.items import ItemRarity
+    from scripts.items.defenses import isHybrid, affixAllowed, parts, PURE_DEFENSES, HYBRID_BASES
+    random.seed(21)
+    crossed = set()
+    for _ in range(150):
+        item = EquipmentFactory.create(60, random.choice(['chest', 'head', 'legs', 'feet']), ItemRarity.LEGENDARY)
+        for _ in range(4):
+            before = isHybrid(item.defenseType)
+            assert EquipmentFactory.rerollBaseType(item)
+            item.update()
+            crossed.add((before, isHybrid(item.defenseType)))
+            affixes = [slot.affix for slot in item.prefixSlots if slot.affix]
+            assert all(affixAllowed(item.defenseType, a.stat) for a in affixes if a.stat in (*PURE_DEFENSES, *HYBRID_BASES))
+            ids = [a.id.rsplit('_t', 1)[0] for a in affixes]
+            assert len(ids) == len(set(ids)) # no affix twice, even at different tiers
+            if isHybrid(item.defenseType):
+                assert set(item.baseDefenseParts) == set(parts(item.defenseType)) == set(item.defenseParts)
+            else:
+                assert not item.baseDefenseParts
+            assert item.defenseValue > 0
+    assert crossed == {(False, False), (False, True), (True, False), (True, True)}

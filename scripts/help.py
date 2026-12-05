@@ -687,6 +687,40 @@ HELP_TOPICS: List[Dict] = [
     },
 
     {
+        "id": "husk_sections",
+        "category": ("Classes & Abilities", "Husk"),
+        "title": "Health Sections",
+        "aliases": ["health sections", "health section", "sections"],
+        "className": "Husk",
+        "body": """
+    A Husk's health bar is split into equal [class_husk]Health Sections[/class_husk], shown as dividers on the bar. You cannot lose more than one Health Section in a single turn, and normal healing cannot take you into a higher Health Section than the one you are in. Some ascendancies change how many Sections you have, how many you can lose, and which healing is allowed to cross them.
+    """,
+    },
+    {
+        "id": "husk_temper",
+        "category": ("Classes & Abilities", "Husk"),
+        "title": "Temper",
+        "aliases": ["temper"],
+        "className": "Husk",
+        "body": """
+    Dropping down a Health Section grants [class_husk]Temper[/class_husk] for every Section you are missing. Each Temper gives bonus Damage and Damage Reduction, and its effect grows with your level. Abilities that spend Temper deal extra damage and heal you for a share of it, and that healing may cross Health Sections.
+    """,
+    },
+    {
+        "id": "husk_ascendancies",
+        "category": ("Classes & Abilities", "Husk"),
+        "title": "Husk Ascendancy Mechanics",
+        "aliases": ["plated", "barb", "barbs", "steeled", "engorged", "melded", "skin", "carapace", "ironhide", "chrysalis", "molt", "exuviae"],
+        "className": "Husk",
+        "body": """
+    [asc_carapace]Carapace[/asc_carapace]: [asc_carapace]Plated[/asc_carapace] stacks reduce damage taken and boost your attacks, which also apply [asc_carapace]Barbs[/asc_carapace] to enemies.
+    [asc_ironhide]Ironhide[/asc_ironhide]: you are [asc_ironhide]Steeled[/asc_ironhide], [asc_ironhide]Engorged[/asc_ironhide] or [asc_ironhide]Melded[/asc_ironhide] depending on your Armour against your Max Health, until it shifts.
+    [asc_chrysalis]Chrysalis[/asc_chrysalis]: gains a different buff each turn depending on the Health Section you start it in.
+    [asc_molt]Molt[/asc_molt]: gain [asc_molt]Skin[/asc_molt] as you lose Health Sections, and spend it at the start of your turn.
+    [asc_exuviae]Exuviae[/asc_exuviae]: gains unique effects each turn from the Health Section you start in.
+    """,
+    },
+    {
         "id": "wretch_basics",
         "category": ("Classes & Abilities", "Wretch"),
         "title": "Wretch Basics",

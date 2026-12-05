@@ -6,7 +6,8 @@ from .items.equipment import Equipment
 from .items.food import FoodItem
 from .abilities import CLASS_ABILITIES, Ability, ENEMY_ABILITIES, EnemyAbility, BasicAttack, Effects
 from .runeDrops import getRuneObject
-from .stats import STATS, RESISTANCE_GROUPS, RESISTANCE_BASE_CAP, RESISTANCE_HARD_CAP, DAMAGE_TYPES, adjustableDefaults, ADJUSTABLE_KEYS, registryKey
+from .hit import Hit
+from .stats import STATS, RESISTANCE_GROUPS, RESISTANCE_BASE_CAP, RESISTANCE_HARD_CAP, DAMAGE_TYPES, INCREASED_DAMAGE_STATS, adjustableDefaults, ADJUSTABLE_KEYS, registryKey
 from .modifiers import ModifierStack
 from .items.marketEffects import (
     hasConditionalAffixes, applyConditionalAffixes, secondaryDefences, critChanceBonusAgainst,
@@ -14,7 +15,7 @@ from .items.marketEffects import (
 )
 from .styles import (
     console, printSuccess, printWarning, printError, printInfo,
-    formatRarity, createHealthBar,
+    formatRarity, createHealthBar, healthSections,
     formatEffectsDetailed, formatAbilityCost, pause
 )
 from .mathUtils import roundHalfUp
@@ -76,6 +77,7 @@ class BonusBlock(TypedDict):
     chance_to_multihit: float
     lifesteal: float
     damage_reduction: float
+    increased_damage_reduction: float
     added_multihits: float
     hp_regen: float
     stamina_regen: float
@@ -83,6 +85,18 @@ class BonusBlock(TypedDict):
     increased_damage: float
     increased_defenses: float
     increased_health: float
+    added_health: float
+    increased_physical_damage: float
+    increased_fire_damage: float
+    increased_cold_damage: float
+    increased_lightning_damage: float
+    increased_dark_damage: float
+    increased_holy_damage: float
+    increased_arcane_damage: float
+    increased_earth_damage: float
+    increased_psychic_damage: float
+    increased_ethereal_damage: float
+    increased_chaos_damage: float
     health_on_hit: float
     health_on_kill: float
     stamina_on_hit: float
@@ -270,6 +284,36 @@ class Entity:
         return self._stats['max_energy_shield']
 
     @property
+    def highestDefensiveStat(self) -> tuple[str, int, bool]:
+        """returns (`defenseName`, `defenseValue`, `tied`) of highest defensive stat\n
+        defense = `armour`/`evasion`/`energy_shield` | defenseValue for energy shield is max ES\n
+        for ties, order is: energy shield, evasion, armour"""
+        defense = ''
+        value = 0
+        tied = False
+        if self.armour >= value:
+            defense = 'armour'
+            value = self.armour
+            if self.armour == value:
+                tied = True
+        if self.evasion >= value:
+            defense = 'evasion'
+            value = self.evasion
+            if self.evasion == value:
+                tied = True
+            else:
+                tied = False
+        if self.maxEnergyShield >= value:
+            defense = 'energy_shield'
+            value = self.maxEnergyShield
+            if self.maxEnergyShield == value:
+                tied = True
+            else:
+                tied = False
+
+        return defense, value, tied
+
+    @property
     def unlockedSigilSlots(self) -> int:
         return len(SIGIL_SLOTS)
 
@@ -305,7 +349,7 @@ class Entity:
         return self.__str__()
 
     def __str__(self):
-        healthBar = createHealthBar(self._health, self._maxHealth)
+        healthBar = createHealthBar(self._health, self._maxHealth, sections=healthSections(self))
         baseStr =  f"[health]Health:[/health] {healthBar} | [damage]Damage:[/damage] {self._damage} | Type: [{self._damageType}]{self._damageType.title()}[/{self._damageType}] | [speed]Speed:[/speed] {self._speed}"
 
         if self._stats.get('armour', 0) > 0:
@@ -444,7 +488,7 @@ class Entity:
     def calcXpRequirement(self):
         self._xpToNextLevel = max(int((self._level * 25) ** 0.717), (3 * self._level) ** 2)
 
-    def takeHit(self, hit, combatUnit=None, *, lethal: bool = True) -> int:
+    def takeHit(self, hit: Hit, combatUnit=None, *, lethal: bool = True) -> int:
         """Deals a Hit that has been through whatever defences apply to it. Each part of a mixed hit meets its own resistance. Returns damageReductionValue"""
         return self.damage(hit.total, hit.primary, combatUnit, lethal=lethal, attacker=hit.attacker,
                            parts=None if hit.isSingleType else dict(hit.parts))
@@ -486,7 +530,7 @@ class Entity:
                 resistLines.append((damageType, resistMod))
 
         preMitigation = damage
-        damage = max(0, damage - self._stats['Bonuses']['damage_reduction'])
+        damage = max(0, damage - self._stats['Bonuses']['damage_reduction'] * (1 + (self._stats['Bonuses']['increased_damage_reduction']) / 100))
         damageReductionValue = roundHalfUp(preMitigation - damage)
 
         lessDamageTaken = self._stats['Bonuses']['less_damage_taken']
@@ -873,13 +917,13 @@ class Entity:
                         return True
         return False
 
-    def _getExtraBonuses(self, stat: str) -> int:
-        """gets temporary + permanent buffs for a stat, divided by 100 if 'increased_'"""
+    def _getExtraBonuses(self, stat: str, asPercent: bool = False) -> int:
+        """gets temporary + permanent buffs for a stat, divided by 100 if 'increased_' (a fraction, 0.2 = 20%). asPercent keeps it as the whole percentage (20)"""
         total = self.modifiers.total(stat)
         lowHpBonus = self._stats['Bonuses'].get('buff_effect_increased_low_hp', 0)
         if lowHpBonus and self._maxHealth > 0 and self._health / self._maxHealth < 0.4:
             total *= (1 + lowHpBonus / 100)
-        if 'increased_' in stat:
+        if 'increased_' in stat and not asPercent:
             return (total / 100)
         return total
 
@@ -1014,13 +1058,14 @@ class Entity:
             )
 
         for bonus in self._stats['Bonuses'].keys():
-            if bonus in ('crit_chance', 'crit_multi'):
+            if bonus in ('crit_chance', 'crit_multi') or bonus in INCREASED_DAMAGE_STATS: # per-type increased damage reads its modifiers when a hit is built
                 continue
-            self._stats['Bonuses'][bonus] += round(self._getExtraBonuses(bonus))
+            self._stats['Bonuses'][bonus] += round(self._getExtraBonuses(bonus, asPercent=True)) # Bonuses hold whole percentages, so 'increased_' modifiers must not be divided by 100 here
 
         self._stats['critChanceIncreased'] = critChanceInc
         self._stats['critMultiIncreased'] = critMultiInc
 
+        healthFlat += self._getExtraBonuses('added_health')
         healthInc += self._getExtraBonuses('increased_health')
         globalArmourInc += self._getExtraBonuses('increased_armour')
         globalEvasionInc += self._getExtraBonuses('increased_evasion')
@@ -1292,25 +1337,25 @@ class Entity:
         """Rewrite per class. Called the moment this entity's energy shield is reduced to 0."""
         pass
 
-    def onBeforeHit(self, hit, attacker: Entity, combatManager):
+    def onBeforeHit(self, hit: Hit, attacker: Entity, combatManager):
         """Rewrite per class. Mutate `hit` in place; return nothing."""
         pass
 
-    def onAfterMitigation(self, hit, attacker: Entity, evaded: bool,
+    def onAfterMitigation(self, hit: Hit, attacker: Entity, evaded: bool,
                            armourDamagePrevented: int, esDamagePrevented: int, preMitigationDamage: int,
                            combatManager):
         """Rewrite per class. Mutate `hit` in place; return nothing."""
         pass
 
-    def onPrepareHit(self, hit, target: Entity, targetUnit, combatManager):
+    def onPrepareHit(self, hit: Hit, target: Entity, targetUnit, combatManager):
         """Rewrite per class. Mutate `hit` in place; return nothing."""
         pass
 
-    def onDamaged(self, hit, attacker: Entity, damageReductionValue: int, combatManager):
+    def onDamaged(self, hit: Hit, attacker: Entity, damageReductionValue: int, combatManager):
         """Rewrite per class. The hit has already landed, so it is for reading: hit.total, hit.armourPrevented, hit.shieldPrevented, hit.parts"""
         pass
 
-    def onDealDamage(self, hit, target: Entity, targetUnit, evaded: bool,
+    def onDealDamage(self, hit: Hit, target: Entity, targetUnit, evaded: bool,
                       armourDamagePrevented: int, esDamagePrevented: int, combatManager):
         """Rewrite per class. Mutate `hit` in place; return nothing."""
         pass
@@ -1344,7 +1389,7 @@ class Entity:
     def onAbilityCast(self, ability: Ability, combatManager):
         return
 
-    def onAttack(self, hit, target, combatManager, ability: Ability, crit: bool = False):
+    def onAttack(self, hit: Hit, target, combatManager, ability: Ability, crit: bool = False):
         """Target should be combatUnit. Fires once per target before mitigation (once per multihit)."""
         durabilityLoss = max(1, int(hit.damage // 25)) # durability is a whole number even though damage is now a decimal
         if self._equipment.get('weapon'):
@@ -1373,7 +1418,7 @@ class Entity:
             if chance > 0 and random.random() * 100 < chance:
                 self._queueEffect(factory())
 
-    def onHit(self, hit, crit: bool, attacker: Entity, combatManager):
+    def onHit(self, hit: Hit, crit: bool, attacker: Entity, combatManager):
         durabilityLoss = max(1, int(hit.damage // 30))
         for slot in ['head', 'chest', 'legs', 'feet', 'offhand']:
             if self._equipment.get(slot):
@@ -1414,6 +1459,7 @@ class Entity:
     def onTurnStart(self, combatManager):
         """Recalculates stats for temp + permanent additions, use at end of onTurnStart methods"""
         bus.emit(TurnStarted(self))
+        self.modifiers.clearTurn() # Lifetime.TURN modifiers last until the start of this entity's next turn
         self._recalculateStats(False, True)
         heal = self._stats['Bonuses']['hp_regen']
         if heal != 0:
@@ -1449,7 +1495,7 @@ class Entity:
         self.combatUnit = None
         self.consumable.usesRemaining = self.consumable.maxUses
 
-    def onAfterAttack(self, hit, target: Entity, targetUnit, combatManager):
+    def onAfterAttack(self, hit: Hit, target: Entity, targetUnit, combatManager):
         """Rewrite per class. The hit has already landed, so it is for reading. No return"""
         pass
 

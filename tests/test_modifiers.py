@@ -189,7 +189,7 @@ def test_stacking_keeps_the_latest_lifetime():
     stack.add('x', 'speed', 2, lifetime=Lifetime.TURN)
     assert stack.total('speed') == 3 and stack.clearTurn()
 
-def test_a_real_turn_ends_the_buff_before_anyone_else_acts():
+def test_a_turn_buff_lasts_until_the_next_turn_starts():
     import random
     from scripts.combat import CombatManager
     from scripts.enemies.enemy import createEnemy
@@ -203,5 +203,15 @@ def test_a_real_turn_ends_the_buff_before_anyone_else_acts():
     player.modifiers.set('test', 'added_damage', 40, lifetime=Lifetime.TURN)
     player._recalculateStats(False, True)
     buffed = player._damage
-    cm.nextTurn() # the player's turn ends
+    cm.nextTurn() # the player's turn ends, the buff persists through the enemy's turn
+    assert player.modifiers.total('added_damage') == 40
+    player.onTurnStart(cm) # ...and only ends when their next turn begins
     assert player.modifiers.total('added_damage') == 0 and player._damage < buffed
+
+
+def test_increased_modifiers_reach_the_bonuses_block_as_whole_percentages():
+    from scripts.player_classes.warrior import Warrior
+    player = Warrior('Percent')
+    player.modifiers.set('t', 'increased_damage_taken', 20, permanent=False)
+    player._recalculateStats(False, True)
+    assert player._stats['Bonuses']['increased_damage_taken'] == 20 # used to be round(20 / 100) = 0

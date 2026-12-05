@@ -302,7 +302,7 @@ class PerfectAffixRandomiserRune(BaseAffixRandomiserRune):
 
 class BaseTypeRandomiserRune(BaseRandomiserRune):
     name = '[dodger_blue2]Base Type Randomiser Rune[/dodger_blue2]'
-    description = 'Randomises the item into a different base type of the same tier (a different weapon type, armour/shield defense type, or ring/amulet archetype), excluding its current one.'
+    description = 'Randomises the item into a different base type of the same tier (a different weapon type, armour/shield defense type - pure or hybrid - or ring/amulet archetype), excluding its current one. Defense affixes the new base cannot carry are converted.'
     successEntropy = 0.05
     dropWeight = 150
 

@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
 from .affixes import Affix, affixPoolKey, getMaxAffixTier, getTieredAffix, limitAddedDamage, rollAffix
 from .bases import ARMOUR_SLOTS, EQUIPMENT_BASES, EQUIPMENT_BASES_KEY, RARITY_MULTIPLIERS, classOk, selectTier
-from .defenses import HYBRID_BASES, HYBRID_BASE_CHANCE, isHybrid
+from .defenses import HYBRID_BASES, HYBRID_BASE_CHANCE, PURE_DEFENSES, affixAllowed, isHybrid
 from .equipment import Equipment
 from .items import ItemRarity
 from .mythicAffixes import MythicAffix, rollMythicAffix
@@ -373,19 +373,18 @@ class EquipmentFactory:
 
     @staticmethod
     def _rerollArmourBase(item: Equipment) -> bool:
+        """rerolls into any other defense base of the same tier: pure or hybrid. Defense prefixes the new base can't carry are converted"""
         defenseTypes = EQUIPMENT_BASES[EQUIPMENT_BASES_KEY.get(item.slot, item.slot)]
 
         current = EquipmentFactory._findCurrentBase(defenseTypes, item.baseTypeName)
         if current is None:
             return False
         oldType, currentData = current
-        if isHybrid(oldType): # a hybrid base keeps its two defenses; rerolling would have to untangle its affixes
-            return False
         currentLevel = currentData['minLevel']
         currentClass = currentData.get('requiredClass')
 
         candidates = [
-            (name, data, dType) for dType, tiers in defenseTypes.items() if dType != oldType and not isHybrid(dType)
+            (name, data, dType) for dType, tiers in defenseTypes.items() if dType != oldType
             for name, data in tiers.items()
             if data['minLevel'] == currentLevel and data.get('requiredClass') == currentClass
         ]
@@ -395,21 +394,45 @@ class EquipmentFactory:
         weights = [data.get('weight', 100) for _, data, _ in candidates]
         tierName, tierData, newType = random.choices(candidates, weights, k=1)[0]
         item.defenseType = newType
-        item.baseDefenseValue = EquipmentFactory.rollRangeValue(
-            tierData['defenseMin'], tierData['defenseMax'], item.rarity, item.level, halveForES=(newType=='energy_shield')
-        )
+        if isHybrid(newType):
+            item.baseDefenseParts = {
+                stat: EquipmentFactory.rollRangeValue(rng['defenseMin'], rng['defenseMax'], item.rarity, item.level, halveForES=(stat == 'energy_shield'))
+                for stat, rng in tierData['parts'].items()
+            }
+            item.baseDefenseValue = sum(item.baseDefenseParts.values())
+        else:
+            item.baseDefenseParts = {}
+            item.baseDefenseValue = EquipmentFactory.rollRangeValue(
+                tierData['defenseMin'], tierData['defenseMax'], item.rarity, item.level, halveForES=(newType == 'energy_shield')
+            )
         item.implicits = EquipmentFactory.rollImplicits(tierData.get('implicits', {}))
         item.baseTypeName = tierName
 
-        for slot in item.prefixSlots: # old defense type changed to new
-            if slot.affix is None or slot.affix.stat != oldType:
-                continue
-            version = 'added' if slot.affix.isFlat else 'increased'
-            newAffix = getTieredAffix(item.slot, 'prefixes', affixId=f'{version}_{newType}_t{slot.affix.tier}')
-            if newAffix is not None:
-                newAffix.rollValue()
-                slot.affix = newAffix
+        EquipmentFactory._convertDefensePrefixes(item)
         return True
+
+    @staticmethod
+    def _convertDefensePrefixes(item: Equipment) -> None:
+        """swaps every defense prefix the item's base can no longer carry for the same kind (flat or increased) and tier of the base's own defense,
+        e.g. Added Armour on a base that became Armour/Evasion turns into Added Armour/Evasion. A conversion that would duplicate a prefix the item has,
+        falls back to emptying the slot"""
+        for slot in item.prefixSlots:
+            affix = slot.affix
+            if affix is None or affix.stat not in (*PURE_DEFENSES, *HYBRID_BASES) or affixAllowed(item.defenseType, affix.stat):
+                continue
+            version = 'added' if affix.isFlat else 'increased'
+            held = {other.affix.id.rsplit('_t', 1)[0] for other in item.prefixSlots if other.affix is not None and other is not slot}
+            slot.affix = None
+            for stat in (item.defenseType,):
+                newAffix = None
+                for tier in range(affix.tier, 0, -1): # a hybrid may not have as many tiers as the pure defense did
+                    newAffix = getTieredAffix(item.slot, 'prefixes', affixId=f'{version}_{stat}_t{tier}')
+                    if newAffix is not None:
+                        break
+                if newAffix is not None and f'{version}_{stat}' not in held: # the same affix at another tier counts as a duplicate
+                    newAffix.rollValue()
+                    slot.affix = newAffix
+                    break
 
     @staticmethod
     def _rerollAccessoryBase(item: Equipment) -> bool:

@@ -15,7 +15,7 @@ from .events.events import Narration
 from .presenters.combatLogRecorder import CombatLogRecorder
 from .events.worldEvents import UnitKilled, HitTaken, AttackBlocked
 from .items.marketEffects import modifyOutgoingHit, modifyIncomingHit, ignoresResistance, reflectDebuff
-from .items.damageMixing import applyAddedDamage, applyMixing
+from .items.damageMixing import applyAddedDamage, applyIncreasedDamage, applyMixing
 from .hit import Hit, IGNORES_BLOCK, IGNORES_EVASION, IGNORES_ARMOUR, IGNORES_ENERGY_SHIELD
 
 def _actsOn(hit: Hit, ignoring) -> bool:
@@ -281,8 +281,6 @@ class CombatManager:
         if currentUnit: #reduce all ability cooldowns by 1 turn
             currentUnit.entity.onTurnEnd()
             currentUnit.entity._mythicDispatch('onTurnEnd')
-            if currentUnit.entity.modifiers.clearTurn(): # buffs that last 'for the rest of the turn' end here, before anyone else acts
-                currentUnit.entity._recalculateStats(False, True)
             for ability in currentUnit.entity._abilities.values():
                 if ability.cooldown > 0:
                     ability.cooldown -= 1
@@ -588,6 +586,9 @@ class CombatManager:
                         gainedDamage = applyMixing(hit, attacker) # conversions and gains from the attacker's affixes
                         if gainedDamage > 0:
                             attacker._logDamage("Damage Gained as Extra", flat=gainedDamage)
+                        increasedDamage = applyIncreasedDamage(hit, attacker) # increased damage of specific types
+                        if increasedDamage != 0:
+                            attacker._logDamage("Increased Damage of Specific Types", flat=increasedDamage)
 
                         mechanics: List[StatusEffect] = hit.mechanics
                         mechanics.extend(deepcopy(m) for m in effectsBeforeTargeting)

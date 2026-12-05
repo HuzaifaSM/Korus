@@ -36,11 +36,12 @@ def provides(defenseType: Optional[str], stat: str) -> bool:
 
 def affixAllowed(defenseType: Optional[str], stat: str) -> bool:
     """whether an affix on 'stat' may roll on an item with this base. non-defense always allowed.
-    hybrid affix stat needs an item that provides every defense it names"""
+    a defense affix only rolls on the base that names it exactly: a hybrid base rolls its own hybrid affix and no pure ones,
+    otherwise a well rolled hybrid would always out-scale any pure base"""
     if stat in HYBRID_BASES:
-        return bool(defenseType) and all(provides(defenseType, part) for part in HYBRID_BASES[stat])
+        return defenseType == stat
     if stat in PURE_DEFENSES:
-        return not defenseType or provides(defenseType, stat)
+        return not defenseType or defenseType == stat
     return True
 
 def expandAffixStat(stat: str) -> Tuple[str, ...]:
