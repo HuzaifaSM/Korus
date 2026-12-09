@@ -198,7 +198,7 @@ def test_a_turn_buff_lasts_until_the_next_turn_starts():
     player = Warrior('Turn')
     enemy = createEnemy(5)
     cm = CombatManager(); cm.startBattle(player, [enemy])
-    while cm.getCurrentUnit().entity is not player: # initiative decides who goes first
+    while cm.getCurrentUnit().entity is not player: # speed decides who goes first
         cm.nextTurn()
     player.modifiers.set('test', 'added_damage', 40, lifetime=Lifetime.TURN)
     player._recalculateStats(False, True)

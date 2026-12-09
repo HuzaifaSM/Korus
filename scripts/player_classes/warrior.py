@@ -38,13 +38,16 @@ WARRIOR_DESCRIPTIONS = {
         " -Whilst above 50 Rage: 10% Less Armour, 25% Increased Damage. Whenever you attack an enemy, gain Rage equal to 10% of the Damage prevented by their Armour.\n"
         "- If your attack is fully absorbed by Energy Shield or dodged due to Evasion, lose 40% of your current Rage and Heal 1 HP per Rage lost.\n"
         "[bold]Stat Changes:[/bold] -25 HP. +6 Damage. +0.05 Speed. -50% Crit Multi. +50 Armour.",
-    "Conqueror": "[lore]Outnumbered? Never. Let them come. Their pitiful attacks mean nothing; dodge or endure, they only strengthen your conquest.[/lore]"
+    "Conqueror": "[lore]Outnumbered? Outmatched? Never. Let them come. Their pitiful attacks mean nothing; dodge or endure, they only strengthen your conquest.[/lore]"
         "- Gain 20% Less Rage from dealing and taking damage. At the start of your turn, deal Fire damage to a random enemy equal to your current rage.\n"
-        "- At the start of combat, if you are fighting more than 1 enemy, for every enemy you are fighting, gain 10% Increased Damage, +0.05 Speed and 5% Less Damage Taken.\n"
+        "- At the start of non-Boss combats, if you are fighting more than 1 enemy, for every enemy you are fighting, gain 10% Increased Damage, +0.05 Speed and 5% Less Damage Taken. Gain additional buffs based on the highest rarity enemy:\n"
+        "   - If the highest rarity enemy is Legendary, gain 25% Increased Physical Damage and 5% Less Damage Taken.\n"
+        "   - If the highest rarity enemy is Epic, gain 15% Increased Physical Damage and +0.15 Speed.\n"
+        "- All Common Rarity enemies deal 20% Increased Damage, but have 50% Less Health.\n"
         "- Gain 10% of Armour as Evasion. Gain 10% of Evasion as Armour. Whenever you reduce damage from an incoming hit due to Armour, gain 50% of the prevented damage as damage on your next attack.\n"
         "- Whenever you dodge an attack due to Evasion, heal and gain Rage equal to 10% of the evaded damage.\n"
         "- Whenever you kill an enemy, gain HP Regeneration equal to 1% of their Max HP for 3 turns.\n"
-        "[bold]Stat Changes:[/bold] +20 HP. +3 Damage. -0.1 Speed. +20% Healing Magnitude. +10% Enemy Quantity. +20 Armour. +20 Evasion."
+        "[bold]Stat Changes:[/bold] +20 HP. +3 Damage. -0.1 Speed. +20% Healing Magnitude. +10% Enemy Rarity. +20 Armour. +20 Evasion."
 }
 
 class Warrior(Player):
@@ -56,6 +59,7 @@ class Warrior(Player):
         'annihilationRage': 0,
         'rageGeneration': 0,
         '_warlordShieldWasUp': False,
+        '_furyBurst': False,
     }
     COMBAT_VALUES = {
         '_rage': 0,  # build rage during combat, 1 rage = +3 damage
@@ -184,13 +188,14 @@ class Warrior(Player):
             self.bastion = True
 
     def onBeforeDamage(self, ability, damage, damageType, targets, combatManager):
+        self._furyBurst = False # set again below if this attack spends max Fury; read by onAttack for every hit of the attack
         if self._ascendancy == 'Warlord':
             if self._fury == self._maxFury:
-                damage *= 2
+                self._furyBurst = True
                 targets = combatManager.allAlive
                 self._tempAdd('lifesteal', -(2 * self._fury))
                 self._fury = 0
-                bus.emit(Narration('[gold1]Warlord: Max Fury! 200% More Damage to all enemies! Fury reset to 0.[/gold1]'))
+                bus.emit(Narration('[gold1]Warlord: Max Fury! 100% Increased Damage to all enemies! Fury reset to 0.[/gold1]'))
         elif self._ascendancy == 'Juggernaut' and self._fortify >= self._maxFortify and self._rage >= 100:
             targets = combatManager.allAlive
             self._queueEffect(Effects.createStun())
@@ -270,9 +275,8 @@ class Warrior(Player):
                 self.annihilationRage -= 50
                 self.annihilation += 1
 
-            if damageType == 'fire' and self.annihilationBuffs['fire']:
-                self._logDamage(f"Annihilation ({self.annihilation} stacks)", percent=self.annihilationBuffs['fire'])
-                damageDealt = damageDealt * (1 + self.annihilationBuffs['fire'])
+            if self.annihilationBuffs['fire']:
+                hit.increase(self.annihilationBuffs['fire'], f"Annihilation ({self.annihilation} stacks)", ('fire',))
 
             if self.annihilistDamage > 0:
                 self._logDamage("Bonus Damage from Crits (Annihilist)", flat=self.annihilistDamage)
@@ -289,25 +293,21 @@ class Warrior(Player):
             damageDealt += self.conquerorDamageGain
             self.conquerorDamageGain = 0
             if self.conquerorEnemies > 0:
-                self._logDamage(f"Conqueror ({self.conquerorEnemies} Enemies)", percent=0.1 * self.conquerorEnemies)
-                damageDealt = damageDealt * (1 + (0.1 * self.conquerorEnemies))
+                hit.increase(0.1 * self.conquerorEnemies, f"Conqueror ({self.conquerorEnemies} Enemies)")
 
         if self._rage > 0:
             self._logDamage("Rage", flat=self._rage * int(2 * self.rageEffect))
         damageDealt = damageDealt + ((self._rage * int(2 * self.rageEffect)))
 
         if self._ascendancy == 'Warlord':
-            if self._fury > 0:
-                self._logDamage("Fury", percent=0.05 * self._fury)
-            damageDealt = damageDealt * (1 + (0.05 * self._fury))
-            if self._shield >= 25:
-                self._logDamage("Shield", percent=0.01 * (self._shield // 25))
-            damageDealt = damageDealt * (1 + (0.01 * (self._shield // 25)))
+            hit.increase(0.05 * self._fury, "Fury")
+            hit.increase(0.01 * (self._shield // 25), "Shield")
+            if self._furyBurst:
+                hit.increase(1.0, "Max Fury (Warlord)")
 
         elif self._ascendancy == 'Tyrant':
             if self._rage > 50:
-                self._logDamage("Rage above 50 (Tyrant)", percent=0.25)
-                damageDealt = damageDealt * 1.25
+                hit.increase(0.25, "Rage above 50 (Tyrant)")
 
         hit.damage = damageDealt
         hit.retype(damageType)
@@ -327,12 +327,11 @@ class Warrior(Player):
 
         if self._ascendancy == 'Juggernaut':
             rageGain = int(rageGain * 1.25)
-            damageTaken = damageTaken * (1 - (0.01 * self._fortify))
+            hit.increaseTaken(-(0.01 * self._fortify), f"{self._name}'s Fortify ({self._fortify})")
 
         elif self._ascendancy == 'Tyrant':
             if damageTaken < self._baseDamage:
-                attacker._logDamage(f"{self._name}'s Tyrant (Damage below Base Damage)", percent=-0.2)
-                damageTaken = damageTaken * 0.8
+                hit.moreTaken(0.8, f"{self._name}'s Tyrant (Damage below Base Damage)") # worded '20% Less Damage from that attack'
             rageGain = 0 # no rage change from taking damage
 
         elif self._ascendancy == 'Conqueror':
@@ -349,9 +348,40 @@ class Warrior(Player):
     def onCombatStart(self, combatManager, combatUnit):
         super().onCombatStart(combatManager, combatUnit)
         if self._ascendancy == 'Conqueror':
-            self.conquerorEnemies = len(combatManager.allAlive) - 1
-            self._tempAdd('speed', 0.05 * self.conquerorEnemies)
-            self._tempAdd('less_damage_taken', 5 * self.conquerorEnemies)
+            self._conquerorCombatStart(combatManager)
+
+    def _conquerorCombatStart(self, combatManager):
+        """Conqueror's start-of-combat buffs. Common enemies are weakened in every fight, the numbers buffs only apply in non-boss fights against more than 1 enemy"""
+        enemies = [unit for unit in combatManager.allAlive if unit is not self]
+        rarityName = lambda enemy: getattr(getattr(enemy, 'rarity', None), 'value', None)
+
+        for enemy in enemies:
+            if rarityName(enemy) == 'common':
+                enemy._tempAdd('increased_damage', 20, source='Conqueror (Warrior)')
+                enemy._tempAdd('increased_health', -50, source='Conqueror (Warrior)')
+                enemy._recalculateStats(False, True)
+                enemy._health = min(enemy._health, enemy._maxHealth)
+        if any(rarityName(enemy) == 'common' for enemy in enemies):
+            bus.emit(Narration("[asc_conqueror]Conqueror:[/asc_conqueror] Common enemies deal 20% Increased Damage, but have 50% Less Health."))
+
+        isBossFight = any(rarityName(enemy) == 'boss' for enemy in enemies)
+        if isBossFight or len(enemies) <= 1:
+            return
+
+        self.conquerorEnemies = len(enemies)
+        self._tempAdd('speed', 0.05 * self.conquerorEnemies)
+        self._tempAdd('less_damage_taken', 5 * self.conquerorEnemies)
+
+        highestRarity = max(enemy.rarity.num for enemy in enemies if getattr(enemy, 'rarity', None))
+        if highestRarity >= 4: # legendary
+            self._tempAdd('increased_physical_damage', 25)
+            self._tempAdd('less_damage_taken', 5)
+            bus.emit(Narration("[asc_conqueror]Conqueror:[/asc_conqueror] A Legendary enemy stands before you! Gained 25% Increased Physical Damage and 5% Less Damage Taken."))
+        elif highestRarity == 3: # epic
+            self._tempAdd('increased_physical_damage', 15)
+            self._tempAdd('speed', 0.15)
+            bus.emit(Narration("[asc_conqueror]Conqueror:[/asc_conqueror] An Epic enemy stands before you! Gained 15% Increased Physical Damage and +0.15 Speed."))
+        self._recalculateStats(False, True)
 
     def onKill(self, entity, data, combatManager):
         super().onKill()
@@ -446,7 +476,7 @@ class Warrior(Player):
             '_baseDamage': 3,
             '_baseSpeed': -0.1,
             '_stats.Permanent.healing_magnitude': 20,
-            '_stats.Permanent.enemy_quantity': 10,
+            '_stats.Permanent.enemy_rarity': 10,
             '_stats.Permanent.added_armour': 20,
             '_stats.Permanent.added_evasion': 20,
         },

@@ -27,7 +27,7 @@ def bossMultiplierFor(numAdds: int) -> float:
 
 def createBossEncounter(level: int, tier: int, difficulty: float, rarity: float, quantity: float,
                          playerClassName: str = None, playerName: str = None,
-                         effects: Dict = None, currentFloor: int = 0) -> Tuple[List, Dict]:
+                         effects: Dict = None, currentFloor: int = 0, enemyRarityBonus: float = 0.0) -> Tuple[List, Dict]:
     """Returns (enemies, template) - enemies[0] is always the boss, the rest are its adds."""
     effects = effects or {}
     numAdds = rollAddCount(tier)
@@ -35,7 +35,7 @@ def createBossEncounter(level: int, tier: int, difficulty: float, rarity: float,
 
     template = random.choice(BOSS_TEMPLATES)
     boss = createEnemy(level, difficulty, rarity, quantity, playerClassName, playerName,
-                        enemyClass=EnemyClass.ATTACKER, groupSize=1, forcedRarity=EnemyRarity.LEGENDARY)
+                        enemyClass=EnemyClass.ATTACKER, groupSize=1, forcedRarity=EnemyRarity.BOSS)
     boss._name = template['name']
     boss.isBoss = True
 
@@ -51,7 +51,7 @@ def createBossEncounter(level: int, tier: int, difficulty: float, rarity: float,
         addLevel = max(1, level - random.randint(2, 5))
         for addClass in rollEncounterClasses(numAdds):
             add = createEnemy(addLevel, difficulty, rarity, quantity, playerClassName, playerName,
-                               enemyClass=addClass, groupSize=groupSize)
+                               enemyClass=addClass, groupSize=groupSize, enemyRarityBonus=enemyRarityBonus)
             applyEnemyModifiers(add, effects, currentFloor)
             add._health = add._maxHealth
             enemies.append(add)

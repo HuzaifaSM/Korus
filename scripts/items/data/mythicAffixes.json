@@ -365,9 +365,9 @@
       ],
       "lines": [
         {
-          "effect": "damage_type_double",
+          "effect": "damage_type_convert",
           "damage_type": "physical",
-          "text": "This weapon's damage type is permanently Physical. Physical damage dealt by this weapon is doubled."
+          "text": "Gain 50% of all damage as extra Physical damage. Convert all damage to Physical. Deal 20% more Physical damage."
         }
       ],
       "kind": "suffix"
@@ -380,9 +380,9 @@
       ],
       "lines": [
         {
-          "effect": "damage_type_double",
+          "effect": "damage_type_convert",
           "damage_type": "fire",
-          "text": "This weapon's damage type is permanently Fire. Fire damage dealt by this weapon is doubled."
+          "text": "Gain 50% of all damage as extra Fire damage. Convert all damage to Fire. Deal 20% more Fire damage."
         }
       ],
       "kind": "suffix"
@@ -395,9 +395,9 @@
       ],
       "lines": [
         {
-          "effect": "damage_type_double",
+          "effect": "damage_type_convert",
           "damage_type": "cold",
-          "text": "This weapon's damage type is permanently Cold. Cold damage dealt by this weapon is doubled."
+          "text": "Gain 50% of all damage as extra Cold damage. Convert all damage to Cold. Deal 20% more Cold damage."
         }
       ],
       "kind": "suffix"
@@ -410,9 +410,9 @@
       ],
       "lines": [
         {
-          "effect": "damage_type_double",
+          "effect": "damage_type_convert",
           "damage_type": "lightning",
-          "text": "This weapon's damage type is permanently Lightning. Lightning damage dealt by this weapon is doubled."
+          "text": "Gain 50% of all damage as extra Lightning damage. Convert all damage to Lightning. Deal 20% more Lightning damage."
         }
       ],
       "kind": "suffix"
@@ -425,9 +425,9 @@
       ],
       "lines": [
         {
-          "effect": "damage_type_double",
+          "effect": "damage_type_convert",
           "damage_type": "earth",
-          "text": "This weapon's damage type is permanently Earth. Earth damage dealt by this weapon is doubled."
+          "text": "Gain 50% of all damage as extra Earth damage. Convert all damage to Earth. Deal 20% more Earth damage."
         }
       ],
       "kind": "suffix"
@@ -440,9 +440,9 @@
       ],
       "lines": [
         {
-          "effect": "damage_type_double",
+          "effect": "damage_type_convert",
           "damage_type": "dark",
-          "text": "This weapon's damage type is permanently Dark. Dark damage dealt by this weapon is doubled."
+          "text": "Gain 50% of all damage as extra Dark damage. Convert all damage to Dark. Deal 20% more Dark damage."
         }
       ],
       "kind": "suffix"
@@ -455,9 +455,9 @@
       ],
       "lines": [
         {
-          "effect": "damage_type_double",
+          "effect": "damage_type_convert",
           "damage_type": "holy",
-          "text": "This weapon's damage type is permanently Holy. Holy damage dealt by this weapon is doubled."
+          "text": "Gain 50% of all damage as extra Holy damage. Convert all damage to Holy. Deal 20% more Holy damage."
         }
       ],
       "kind": "suffix"
@@ -470,9 +470,9 @@
       ],
       "lines": [
         {
-          "effect": "damage_type_double",
+          "effect": "damage_type_convert",
           "damage_type": "arcane",
-          "text": "This weapon's damage type is permanently Arcane. Arcane damage dealt by this weapon is doubled."
+          "text": "Gain 50% of all damage as extra Arcane damage. Convert all damage to Arcane. Deal 20% more Arcane damage."
         }
       ],
       "kind": "suffix"
@@ -485,9 +485,9 @@
       ],
       "lines": [
         {
-          "effect": "damage_type_double",
+          "effect": "damage_type_convert",
           "damage_type": "ethereal",
-          "text": "This weapon's damage type is permanently Ethereal. Ethereal damage dealt by this weapon is doubled."
+          "text": "Gain 50% of all damage as extra Ethereal damage. Convert all damage to Ethereal. Deal 20% more Ethereal damage."
         }
       ],
       "kind": "suffix"
@@ -500,9 +500,9 @@
       ],
       "lines": [
         {
-          "effect": "damage_type_double",
+          "effect": "damage_type_convert",
           "damage_type": "psychic",
-          "text": "This weapon's damage type is permanently Psychic. Psychic damage dealt by this weapon is doubled."
+          "text": "Gain 50% of all damage as extra Psychic damage. Convert all damage to Psychic. Deal 20% more Psychic damage."
         }
       ],
       "kind": "suffix"
@@ -515,9 +515,9 @@
       ],
       "lines": [
         {
-          "effect": "damage_type_double",
+          "effect": "damage_type_convert",
           "damage_type": "chaos",
-          "text": "This weapon's damage type is permanently Chaos. Chaos damage dealt by this weapon is doubled."
+          "text": "Gain 50% of all damage as extra Chaos damage. Convert all damage to Chaos. Deal 20% more Chaos damage."
         }
       ],
       "kind": "suffix"

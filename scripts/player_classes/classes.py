@@ -20,7 +20,7 @@ CLASSES: Dict[str, Player] = {
     "Fighter": Fighter,
     "Husk": Husk,
     "Mage": Mage,
-    "Marauder": Marauder,
+    #"Marauder": Marauder,
     "Paladin": Paladin,
     "Spectre": Spectre,
     "Tempest": Tempest,

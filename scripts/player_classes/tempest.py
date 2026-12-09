@@ -443,8 +443,7 @@ class Tempest(Player):
                 self._tempAdd('speed', -(0.1 * stacksConsumed))
                 self._tempAdd('increased_defenses', 10 * stacksConsumed)
                 self.ravagerRelentless = 0
-                self._logDamage(f"Consumed {stacksConsumed} Relentless (Ravager)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                hit.increase(dmgPerStack * stacksConsumed, f"Consumed {stacksConsumed} Relentless (Ravager)")
                 bus.emit(Narration(f"[asc_ravager]Ravager: {ability.name} consumes {stacksConsumed} Relentless for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_ravager]"))
 
             if self._ascendancy == 'Archon' and 'consumes_current_for_damage' in ability.tags and self.archonCurrent > 0:
@@ -495,17 +494,16 @@ class Tempest(Player):
             if self._checkUnleash():
                 if damageType == 'lightning':
                     if self._ascendancy == 'Dervish':
-                        self._logDamage("Unleash (Dervish)", percent=0.5)
-                        damageDealt = damageDealt * 1.5
+                        hit.increase(0.5, "Unleash (Dervish)", ('lightning',))
                         self._tempAdd('increased_evasion', 30)
                     else:
-                        self._logDamage("Unleash", percent=1.0)
-                        damageDealt *= 2
+                        hit.increase(1.0, "Unleash", ('lightning',))
                 self._tempAdd('lifesteal', 5)
                 self.consumeUnleashStacks()
 
                 if self._ascendancy == 'Archon':
-                    aoeDamage = damageDealt * 0.1
+                    hit.damage = damageDealt
+                    aoeDamage = hit.projectedTotal() * 0.1
                     bus.emit(Narration(f"[asc_archon]Archon: Unleash discharges {roundHalfUp(aoeDamage)} Lightning Damage to all enemies![/asc_archon]"))
                     for e in combatManager.allAlive:
                         e.damage(aoeDamage, 'lightning')
@@ -519,8 +517,9 @@ class Tempest(Player):
             flatBonus = (difference * 100) // 4
             percentBonus = difference / 100
             speedReason = "Speed Deficit (Alternator Flip)" if self.alternatorFlip and targetEnemy._speed <= self._speed else "Speed Deficit"
-            self._logDamage(speedReason, flat=int(flatBonus), percent=percentBonus)
-            damageDealt = (damageDealt + flatBonus) * (1 + percentBonus)
+            self._logDamage(speedReason, flat=int(flatBonus))
+            damageDealt += flatBonus
+            hit.increase(percentBonus, speedReason)
 
         if ability:
             if self._speed > targetEnemy._speed and 'gain_flow_if_faster' in ability.tags:
@@ -531,36 +530,31 @@ class Tempest(Player):
                 bus.emit(Narration(f"[class_tempest]Tempest: {ability.name} is outpaced by {targetEnemy._name} - gained 1 Static![/class_tempest]"))
 
         if self.flow > 0 and 'increased_damage' in self.flowBuffs:
-            self._logDamage("Flow", percent=0.05 * self.flow)
-            damageDealt = damageDealt * (1 + (0.05 * self.flow))
+            hit.increase(0.05 * self.flow, "Flow")
 
         if self._ascendancy == 'Alternator':
             if self.alternatorLostPositive and damageType == 'lightning':
-                self._logDamage("Lost Positive (Alternator)", percent=0.4)
-                damageDealt = damageDealt * 1.4
+                hit.increase(0.4, "Lost Positive (Alternator)", ('lightning',))
                 self.alternatorLostPositive = False
             elif self.alternatorLostNegative:
                 self._logDamage("Lost Negative (Alternator)", flat=20)
                 damageDealt += 20
-                heal = damageDealt * 0.1 # Entity.heal rounds it
+                hit.damage = damageDealt
+                heal = hit.projectedTotal() * 0.1 # Entity.heal rounds it
                 self.heal(heal, reason="Lost Negative (Alternator)")
                 self.alternatorLostNegative = False
             if self.alternatorNegative > 0:
-                self._logDamage(f"Negative ({self.alternatorNegative} stacks, Alternator)", percent=0.15 * self.alternatorNegative)
-                damageDealt = damageDealt * (1 + (0.15 * self.alternatorNegative))
+                hit.increase(0.15 * self.alternatorNegative, f"Negative ({self.alternatorNegative} stacks, Alternator)")
 
         elif self._ascendancy == 'Dervish':
             if self.dervishFleeting > 0:
-                self._logDamage(f"Fleeting ({self.dervishFleeting} stacks, Dervish)", percent=0.1 * self.dervishFleeting)
-                damageDealt = damageDealt * (1 + (0.1 * self.dervishFleeting))
+                hit.increase(0.1 * self.dervishFleeting, f"Fleeting ({self.dervishFleeting} stacks, Dervish)")
 
-        elif self._ascendancy == 'Archon' and damageType == 'lightning':
-            self._logDamage(f"Current ({self.archonCurrent} stacks, Archon)", percent=0.05 * self.archonCurrent)
-            damageDealt = damageDealt * (1 + (0.05 * self.archonCurrent))
+        elif self._ascendancy == 'Archon':
+            hit.increase(0.05 * self.archonCurrent, f"Current ({self.archonCurrent} stacks, Archon)", ('lightning',))
 
-        elif self._ascendancy == 'Ravager' and self.ravagerRelentless > 0 and damageType == 'lightning':
-            self._logDamage(f"Relentless ({self.ravagerRelentless} stacks, Ravager)", percent=0.25 * self.ravagerRelentless)
-            damageDealt = damageDealt * (1 + (0.25 * self.ravagerRelentless))
+        elif self._ascendancy == 'Ravager' and self.ravagerRelentless > 0:
+            hit.increase(0.25 * self.ravagerRelentless, f"Relentless ({self.ravagerRelentless} stacks, Ravager)", ('lightning',))
 
         hit.damage = damageDealt
         hit.retype(damageType)

@@ -83,8 +83,8 @@ class Difficulty(Enum):
         }
         return bonuses[self]
 
-    def getEnemyQuantityBonus(self) -> float:
-        """flat % added directly to the player's enemy_quantity Bonus"""
+    def getEnemyRarityBonus(self) -> float:
+        """flat % added directly to the player's enemy_rarity Bonus"""
         bonuses = {
             Difficulty.EASY: -15,
             Difficulty.NORMAL: 0,

@@ -1,41 +1,43 @@
 from typing import Dict, List, Optional, Any
 from json import load
 import random
+import datetime
 from .station import Station
-from scripts.paths import rootPath
-from scripts.events.bus import bus
-from scripts.events.worldEvents import PlayerEvent, StatsRecalculated
-from scripts.styles import (
+from ..paths import rootPath
+from ..events.bus import bus
+from ..events.worldEvents import PlayerEvent, StatsRecalculated
+from ..styles import (
     console, clearScreen, printHeader, printSeparator,
-    pause, printWarning, printError, printSuccess, checkGlobalCommand, selectFromNumberedList
+    pause, printWarning, printError, printSuccess, printInfo, checkGlobalCommand, selectFromNumberedList
 )
-from scripts.crafting.questRune import QUEST_RUNES
-from scripts.items.items import ItemRarity
-from scripts.items.equipment import Equipment
-from scripts.input.inputProvider import ask
+from ..crafting.questRune import QUEST_RUNES
+from ..items.items import ItemRarity
+from ..items.equipment import Equipment
+from ..runeDrops import getRuneDetails, getRuneObject
+from ..input.inputProvider import ask
 
 RECOMBINATION_LEVEL = 4
 RECOMBINATION_CREDITS_COST = 10
 RECOMBINATION_GOLD_COST = 5000
 
 QUEST_SHOP_CATALOG: dict[str, tuple[int, int]] = {
-    'passive':     (3, 1),
-    'reckless':    (3, 1),
-    'shallow':     (3, 1),
-    'wasting':     (3, 1),
-    'brittle':     (3, 1),
-    'unlucky':     (3, 1),
+    'passive': (3, 1),
+    'reckless': (3, 1),
+    'shallow': (3, 1),
+    'wasting': (3, 1),
+    'brittle': (3, 1),
+    'unlucky': (3, 1),
 
     'duplicating': (5, 2),
-    'imitating':   (5, 2),
-    'tempering':   (5, 2),
+    'imitating': (5, 2),
+    'tempering': (5, 2),
 
-    'protective':  (6, 3),
-    'siphon':      (4, 3),
+    'protective': (6, 3),
+    'siphon': (4, 3),
 
-    "peddler's":   (8, 4),
+    "peddler's": (8, 4),
 
-    'upgrading':      (10, 5),
+    'upgrading': (10, 5),
 }
 """rune type: (credits required, quest board level required)"""
 
@@ -125,6 +127,10 @@ def _loadBounties() -> Dict[str, BountyTemplate]:
 
 BOUNTIES = _loadBounties()
 BOUNTY_TIER_MIN_LEVEL = {0: 0, 1: 2, 2: 4}
+BOUNTY_REFRESH_SECONDS = 3600 # the offered bounties are re-rolled every hour, like the Market's stock
+BOUNTY_BASE_OFFERS = 3
+BOUNTY_REFRESH_CREDITS_COST = 1
+BOUNTY_REFRESH_GOLD_PER_LEVEL = 100
 
 def _matchesFilter(filterDict: Optional[dict], data: dict) -> bool:
     if not filterDict:
@@ -156,6 +162,16 @@ class QuestBoard(Station):
         self.completedMilestones: List[str] = []
         self.credits: int = 0
         self.activeBounties: List[Dict[str, Any]] = []
+        self.offeredBounties: List[Dict[str, Any]] = [] # already rolled, so the player sees the exact requirement and reward before accepting
+        self.lastBountyRefresh: Optional[datetime.datetime] = None
+
+    @property
+    def offerCount(self) -> int:
+        return BOUNTY_BASE_OFFERS + self.level
+
+    @property
+    def forceRefreshGoldCost(self) -> int:
+        return BOUNTY_REFRESH_GOLD_PER_LEVEL * (self.level + 1)
 
     @property
     def maxBounties(self) -> int:
@@ -163,19 +179,19 @@ class QuestBoard(Station):
 
     def _getUpgradeRequirements(self) -> Dict[int, Dict[str, int]]:
         return {
-            1: {"paper": 20, "nail": 15,
+            1: {"paper": 20, "nail": 15, "gold": 75, "level": 1,
                 'description': 'Milestones are tracked automatically as you play, regardless of Quest Board level.\nUnlocks the Quest Board Shop, selling the Passive, Reckless, Shallow, Wasting, Brittle and Unlucky Erasing Runes for Credits, earned by completing Milestones.\nUnlocks selling unwanted runes (weight 15-150) for Credits.'
                 },
-            2: {"paper": 40, "nail": 30,
+            2: {"paper": 40, "nail": 30, "gold": 200, "level": 10,
                 'description': 'The Shop now also sells the Duplicating and Imitating Growth Runes, and the Tempering Rune.'
                 },
-            3: {"paper": 60, "nail": 45,
+            3: {"paper": 60, "nail": 45, "gold": 1000, "level": 30,
                 'description': "The Shop now also sells the Protective Growth Rune and the Siphon Rune."
                 },
-            4: {"paper": 85, "nail": 60,
+            4: {"paper": 85, "nail": 60, "gold": 3000, "level": 50,
                 'description': f"The Shop now also sells the Peddler's Growth Rune.\nUnlocks Recombining two items in storage into one, for {RECOMBINATION_CREDITS_COST} Credits and {RECOMBINATION_GOLD_COST}g."
                 },
-            5: {"paper": 120, "nail": 90,
+            5: {"paper": 120, "nail": 90, "gold": 7500, "level": 65,
                 'description': 'The Shop now also sells the Ascension Rarity Rune.'
                 }
         }
@@ -186,6 +202,8 @@ class QuestBoard(Station):
         temp['completedMilestones'] = self.completedMilestones
         temp['credits'] = self.credits
         temp['activeBounties'] = self.activeBounties
+        temp['offeredBounties'] = self.offeredBounties
+        temp['lastBountyRefresh'] = self.lastBountyRefresh.isoformat() if self.lastBountyRefresh else None
         return temp
 
     def notifyEvent(self, eventType: str, **data) -> bool:
@@ -335,6 +353,7 @@ class QuestBoard(Station):
         return {
             'templateId': template.id,
             'name': template.name,
+            'tier': template.tier,
             'description': description,
             'event': trigger['event'],
             'filter': filterDict,
@@ -345,8 +364,43 @@ class QuestBoard(Station):
             'creditsReward': creditsReward,
         }
 
+    def _generateOffers(self):
+        """Rolls a fresh selection of bounties from the templates this Quest Board level unlocks, requirements and rewards included"""
+        templates = self._eligibleBountyTemplates()
+        picked = random.sample(templates, k=min(self.offerCount, len(templates)))
+        picked.sort(key=lambda t: (t.tier, t.name)) # easiest first
+        self.offeredBounties = [self._rollBounty(t) for t in picked]
+        self.lastBountyRefresh = datetime.datetime.now()
+
+    def checkBountyRefresh(self):
+        if self.lastBountyRefresh is None:
+            self._generateOffers()
+        elif (datetime.datetime.now() - self.lastBountyRefresh).total_seconds() >= BOUNTY_REFRESH_SECONDS:
+            printInfo("\n[The bounty board has been refreshed!]")
+            self._generateOffers()
+
+    def _minutesUntilRefresh(self) -> int:
+        elapsed = (datetime.datetime.now() - self.lastBountyRefresh).total_seconds()
+        return max(0, int((BOUNTY_REFRESH_SECONDS - elapsed) // 60) + 1)
+
+    def _forceRefreshBounties(self):
+        goldCost = self.forceRefreshGoldCost
+        console.print(f"\n[bold]Refresh the bounty board for {BOUNTY_REFRESH_CREDITS_COST} Credit and {goldCost}g?[/bold]")
+        if ask("\n[cyan]Confirm? (y/n):\n> [/cyan]").strip().lower() != 'y':
+            return
+        if self.credits < BOUNTY_REFRESH_CREDITS_COST or self.player._gold < goldCost:
+            printWarning("You cannot afford that.")
+            pause()
+            return
+        self.credits -= BOUNTY_REFRESH_CREDITS_COST
+        self.player._gold -= goldCost
+        self._generateOffers()
+        printSuccess("\nThe bounty board has been refreshed!")
+        pause()
+
     def bountiesMenu(self):
         while True:
+            self.checkBountyRefresh()
             clearScreen()
             printHeader("Bounties")
             console.print(f"[cyan]Credits:[/cyan] {self.credits}")
@@ -361,11 +415,13 @@ class QuestBoard(Station):
             else:
                 console.print("\n[dim]No active bounties.[/dim]")
 
+            console.print(f"\n[dim]New bounties in {self._minutesUntilRefresh()} min.[/dim]")
             console.print("\n[dim]0.[/dim] Return")
             if len(self.activeBounties) < self.maxBounties:
-                console.print("[dim]1.[/dim] Accept New Bounty")
+                console.print(f"[dim]1.[/dim] Accept New Bounty [dim]({len(self.offeredBounties)} on offer)[/dim]")
             if self.activeBounties:
                 console.print("[dim]2.[/dim] Abandon a Bounty")
+            console.print(f"[dim]3.[/dim] Refresh Bounties [dim]({BOUNTY_REFRESH_CREDITS_COST} Credit, {self.forceRefreshGoldCost}g)[/dim]")
 
             choice = ask("\n[cyan]>[/cyan] ").strip()
             checkGlobalCommand(choice)
@@ -380,6 +436,8 @@ class QuestBoard(Station):
                     case 2:
                         if self.activeBounties:
                             self._abandonBountyMenu()
+                    case 3:
+                        self._forceRefreshBounties()
                     case _:
                         printWarning("Invalid choice!")
                         pause()
@@ -391,12 +449,14 @@ class QuestBoard(Station):
         clearScreen()
         printHeader("Accept a Bounty")
 
-        templates = self._eligibleBountyTemplates()
-        for i, t in enumerate(templates, 1):
-            targetLo, targetHi = t.trigger['targetRange']
-            creditsLo, creditsHi = t.rewards['creditsRange']
-            console.print(f"  [cyan]{i}.[/cyan] [bold]{t.name}[/bold]")
-            console.print(f"      [dim]{t.descriptionTemplate.format(target=f'{targetLo}-{targetHi}', filterChoice='?')} - {creditsLo}-{creditsHi} Credits[/dim]")
+        if not self.offeredBounties:
+            console.print("[dim]There are no bounties on offer right now.[/dim]")
+            pause()
+            return
+
+        for i, offer in enumerate(self.offeredBounties, 1):
+            console.print(f"  [cyan]{i}.[/cyan] [bold]{offer['name']}[/bold] [dim](Tier {offer['tier'] + 1})[/dim]")
+            console.print(f"      [dim]{offer['description']} - {offer['creditsReward']} Credits[/dim]")
 
         choice = ask("\n[cyan]Accept which bounty? (0 to cancel):\n> [/cyan]").strip()
         try:
@@ -407,12 +467,12 @@ class QuestBoard(Station):
             return
         if index == -1:
             return
-        if not (0 <= index < len(templates)):
+        if not (0 <= index < len(self.offeredBounties)):
             printWarning("Invalid choice")
             pause()
             return
 
-        bounty = self._rollBounty(templates[index])
+        bounty = self.offeredBounties.pop(index) # taken off the board, it comes back only if the board refreshes onto it again
         self.activeBounties.append(bounty)
         printSuccess(f"\nAccepted: {bounty['name']} - {bounty['description']} ({bounty['creditsReward']} Credits)")
         pause()
@@ -453,10 +513,10 @@ class QuestBoard(Station):
             console.print("[dim]0.[/dim] Return")
             console.print("[dim]1.[/dim] View Milestones")
             console.print("[dim]2.[/dim] Titles")
-            console.print("[dim]5.[/dim] Bounties")
             if self.level >= 1:
                 console.print("[dim]3.[/dim] Shop")
                 console.print("[dim]4.[/dim] Sell Runes for Credits")
+            console.print("[dim]5.[/dim] Bounties")
             if self.level >= RECOMBINATION_LEVEL:
                 console.print("[dim]6.[/dim] Recombine Items")
             console.print("[dim]9.[/dim] Upgrade Quest Board")
@@ -589,10 +649,6 @@ class QuestBoard(Station):
             baseTypeName=templateParent.baseTypeName,
         )
 
-        # A Mythic result is only even possible here because numToRarity truncates the median,
-        # which mathematically requires both parents to already be Mythic. Transfer whichever
-        # parent's mythic line matches its donor role (item1->prefix, item2->suffix); if both
-        # exist and share the same kind, that shared kind is what carries over.
         if resultRarity == ItemRarity.MYTHIC:
             if m1 and m1.kind == 'prefix':
                 newItem.mythicAffix = m1
@@ -731,7 +787,7 @@ class QuestBoard(Station):
                     printWarning(f"Need {price} Credits! (Current: {self.credits})")
                 else:
                     self.credits -= price
-                    self.player.addRune('quest', runeType, 1)
+                    self.player.addRune('quest', runeType, 1, doPrint=False)
                     printSuccess(f"\nPurchased {rune.name}!")
             pause()
 

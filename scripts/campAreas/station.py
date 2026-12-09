@@ -39,7 +39,12 @@ class Station:
             for resource, amount in self._getUpgradeRequirements().get(self.level + 1, {}).items():
                 if resource == 'description':
                     continue
-                playerResource = self.player._inventory.get(resource, 0)
+                elif resource == 'gold':
+                    playerResource = self.player._gold
+                elif resource == 'level':
+                    playerResource = self.player._level
+                else:
+                    playerResource = self.player._inventory.get(resource, 0)
                 sign = "[success]✓[/success]" if playerResource >= amount else "[error]✗[/error]"
                 lines.append(f"{playerResource}/{amount} {resource.replace('_', ' ').title()} {sign}")
             return " | ".join(lines)
@@ -57,7 +62,7 @@ class Station:
         console.print(f"\n[cyan]Upgrade {self.name} to level {self.level + 1}?[/cyan]")
         console.print(f"[bold]Required Resources:[/bold]")
 
-        costTable = displayResourceCost(required, self.player._inventory)
+        costTable = displayResourceCost(required, self.player._inventory, self.player._gold, self.player._level)
         console.print(costTable)
         description = required.get('description', '')
         console.print(description)
@@ -68,18 +73,29 @@ class Station:
         
         # Check if player has all resources
         for resource, amount in required.items():
-            if resource == 'description':
+            if resource in ['description', 'gold', 'level']:
                 continue
             if not self.player.hasItem(resource, amount):
                 printError(f"Missing {amount}x {resource}")
                 pause()
                 return False
+        if self.player._gold < required.get('gold', 0):
+            printError(f"Not enough Gold. You have {self.player._gold} / {required.get('gold', 0)} Gold.")
+            pause()
+            return False
+        if self.player._level < required.get('level', 0):
+            printError(f"Not high enough level. You must be level {required.get('level', 0)}, you are Level {self.player._level}.")
+            pause()
+            return False
 
         # Remove resources
         for resource, amount in required.items():
-            if resource == 'description':
+            if resource in ['description', 'level']:
                 continue
-            self.player.removeItem(resource, amount)
+            elif resource == 'gold':
+                self.player._gold -= amount
+            else:
+                self.player.removeItem(resource, amount)
 
         self.level += 1
         self.resourcesNeeded = self._getUpgradeRequirements()[self.level + 1] if self._isLevelImplemented(self.level + 1) else {}

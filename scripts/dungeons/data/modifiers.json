@@ -8,28 +8,45 @@
     ],
     "rare": [
       {"name": "Rejuvenating", "description": "Rest Sites are 50% more effective", "effect": "rest_heal_multiplier", "value": 0.5, "weight": 6},
-      {"name": "Abundant", "description": "+15% Item Quantity and Rarity", "effect": "item_quantity_and_rarity", "value": 15, "weight": 6}
+      {"name": "Abundant", "description": "+15% Item Quantity and Rarity", "effect": "item_quantity_and_rarity", "value": 15, "weight": 6},
+      {"name": "Refined", "description": "Dropped equipment has a 50% chance to have its affix values rolled twice, keeping the best", "effect": "loot_refined", "value": 50, "weight": 5},
+      {"name": "Rune Hoarder", "description": "Dropped runes have a 35% chance to drop twice", "effect": "rune_duplicate", "value": 35, "weight": 4}
     ],
     "legendary": [
       {"name": "Mythic", "description": "Guaranteed Legendary+ equipment drop from the Boss", "effect": "guaranteed_drop", "value": {"count": 1, "minRarity": "legendary"}, "weight": 2},
-      {"name": "Blessed", "description": "Rest Sites are 100% more effective (and always restore Stamina)", "effect": "rest_heal_multiplier", "value": 1.0, "weight": 2}
+      {"name": "Blessed", "description": "Rest Sites are 100% more effective (and always restore Stamina)", "effect": "rest_heal_multiplier", "value": 1.0, "weight": 2},
+      {"name": "Safe Passage", "description": "Retreating keeps 60% of the haul instead of 40%", "effect": "retreat_keep", "value": 20, "weight": 3},
+      {"name": "Tempered", "description": "Dropped equipment has a 40% chance to have a random valid affix upgraded by 1 tier", "effect": "loot_affix_upgrade", "value": 40, "weight": 3},
+      {"name": "Attuned", "description": "Dropped runes have a 30% chance to become a random {category} rune", "effect": "rune_convert", "value": {"category": "$rune", "chance": 30}, "weight": 3}
+    ],
+    "mythic": [
+      {"name": "Tempered Loot", "description": "All dropped equipment has a random valid affix upgraded by 1 tier", "effect": "loot_affix_upgrade", "value": 100, "weight": 5},
+      {"name": "Affinity", "description": "Dropped equipment is far more likely to roll {category} affixes", "effect": "affinity", "value": {"category": "$affix", "chance": 60, "weight": 6}, "weight": 5},
+      {"name": "Attunement", "description": "Dropped runes have a 60% chance to become a random {category} rune", "effect": "rune_convert", "value": {"category": "$rune", "chance": 60}, "weight": 5},
+      {"name": "Flawless Craft", "description": "All dropped equipment has its affix values rolled twice, keeping the best", "effect": "loot_refined", "value": 100, "weight": 4},
+      {"name": "Unstable Fortune", "description": "Dropped equipment has a 25% chance to drop Destabilised and Paralleled: two unmodifiable copies", "effect": "equipment_destabilise", "value": 25, "weight": 3}
     ]
   },
   "negative": {
     "common": [
       {"name": "Brutal", "description": "Enemies deal 15% more damage", "effect": "enemy_damage", "value": 15, "weight": 10},
       {"name": "Fortified", "description": "Enemies have 20% more health", "effect": "enemy_health", "value": 20, "weight": 10},
-      {"name": "Swift", "description": "Enemies have 10% more speed", "effect": "enemy_speed", "value": 10, "weight": 10}
+      {"name": "Swift", "description": "Enemies have 10% more speed", "effect": "enemy_speed", "value": 10, "weight": 10},
+      {"name": "Meagre", "description": "50% fewer Resources are gained", "effect": "resource_gain", "value": -50, "weight": 8}
     ],
     "rare": [
       {"name": "Overwhelming", "description": "Enemies have 15% more of all stats", "effect": "enemy_all_stats", "value": 15, "weight": 6},
       {"name": "Escalating", "description": "Enemies are 3 levels higher than normal", "effect": "enemy_level", "value": 3, "weight": 6},
-      {"name": "Swarming", "description": "+1 enemy in every combat", "effect": "extra_enemies", "value": 1, "weight": 6}
+      {"name": "Swarming", "description": "+1 enemy in every combat", "effect": "extra_enemies", "value": 1, "weight": 6},
+      {"name": "Tithing", "description": "25% less Gold is gained", "effect": "gold", "value": -25, "weight": 5},
+      {"name": "Brittle", "description": "Dropped equipment is worn down, losing 40% of its durability", "effect": "durability_loss", "value": 40, "weight": 5}
     ],
     "legendary": [
       {"name": "Relentless", "description": "Enemies have 30% more of all stats", "effect": "enemy_all_stats", "value": 30, "weight": 2},
       {"name": "Encroaching", "description": "Enemies gain 3% increased all stats for every floor already cleared", "effect": "floor_enemy_stack", "value": 3, "weight": 2},
-      {"name": "Cursed", "description": "Rest Sites are 50% less effective", "effect": "rest_heal_multiplier", "value": -0.5, "weight": 2}
+      {"name": "Cursed", "description": "Rest Sites are 50% less effective", "effect": "rest_heal_multiplier", "value": -0.5, "weight": 2},
+      {"name": "Barren", "description": "80% fewer Resources are gained", "effect": "resource_gain", "value": -80, "weight": 3},
+      {"name": "Plundered", "description": "30% of dropped equipment is lost", "effect": "equipment_keep", "value": -30, "weight": 3}
     ]
   }
 }

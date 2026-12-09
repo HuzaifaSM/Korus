@@ -1,21 +1,21 @@
 import random
-from typing import List, Tuple, Optional
+from typing import List, Tuple, Optional, Dict
 
-from scripts.crafting.chaosRune import CHAOS_RUNES
-from scripts.crafting.erasingRune import ERASING_RUNES
-from scripts.crafting.growthRune import GROWTH_RUNES
-from scripts.crafting.randomiserRunes import RANDOMISER_RUNES
-from scripts.crafting.uniqueRunes import UNIQUE_RUNES
-from scripts.crafting.masteryRune import MASTERY_RUNES
-from scripts.crafting.rarityRune import RARITY_RUNES
-from scripts.crafting.destabilisationRune import DESTABILISATION_RUNES
-from scripts.crafting.revealingRune import REVEALING_RUNES
-from scripts.crafting.manipulationRune import MANIPULATION_RUNES
-from scripts.crafting.questRune import QUEST_RUNES
-from scripts.crafting.base import CraftingItem
-from scripts.difficulty import getActiveDifficulty
+from .crafting.chaosRune import CHAOS_RUNES
+from .crafting.erasingRune import ERASING_RUNES
+from .crafting.growthRune import GROWTH_RUNES
+from .crafting.randomiserRunes import RANDOMISER_RUNES
+from .crafting.uniqueRunes import UNIQUE_RUNES
+from .crafting.masteryRune import MASTERY_RUNES
+from .crafting.rarityRune import RARITY_RUNES
+from .crafting.destabilisationRune import DESTABILISATION_RUNES
+from .crafting.revealingRune import REVEALING_RUNES
+from .crafting.manipulationRune import MANIPULATION_RUNES
+from .crafting.questRune import QUEST_RUNES
+from .crafting.base import CraftingItem
+from .difficulty import getActiveDifficulty
 
-ALL_RUNES = {
+ALL_RUNES: Dict[str, Dict[str, CraftingItem]] = {
     'chaos': CHAOS_RUNES,
     'erasing': ERASING_RUNES,
     'growth': GROWTH_RUNES,
@@ -29,12 +29,20 @@ ALL_RUNES = {
     'quest': QUEST_RUNES,
 }
 
+# 'chaos': {'chaos': ChaosRune()}
+
+ALL_RUNES_NAMES: List[str] = [
+    name for val in ALL_RUNES.values() for name in val.keys()
+]
+
 NEVER_DROPPED_CATEGORIES = frozenset({'quest'})
 
-def calculateRuneWeight(runeMinLevel: int, enemyLevel: int, baseWeight: float = 100.0) -> float:
+def calculateRuneWeight(runeMinLevel: int, enemyLevel: int, maxLevel: int, baseWeight: float = 100.0, guaranteed: bool = False) -> float:
+    if enemyLevel < maxLevel:
+        return
     levelDiff = enemyLevel - runeMinLevel if runeMinLevel is not None else enemyLevel
 
-    if levelDiff < 0: # too high level
+    if levelDiff < 0 and not guaranteed: # too high level
         return 0
 
     if enemyLevel > 90 and levelDiff <= 30:
@@ -95,16 +103,18 @@ def calculateRunePrice(rune: CraftingItem) -> int:
     price = 15 * level + 10 * rarityScore
     return max(10, int(price))
 
-def rollGuaranteedRunes(level: int, count: int, minLevel: int = 0) -> List[Tuple[str, str]]:
-    """returns [(category, runeType)]"""
+def rollGuaranteedRunes(level: int, count: int, minLevel: int = 0, maxLevel: int = 0, marketSafe: bool = False) -> List[Tuple[str, str]]:
+    """returns [(category, runeType)]
+
+    marketSafe: never roll runes above `level`, unique runes or perfect-tier runes"""
     drops = []
     for _ in range(count):
-        rune = _rollSingleRune(level, minLevel)
+        rune = _rollSingleRune(level, minLevel, maxLevel, guaranteed=True, marketSafe=marketSafe)
         if rune:
             drops.append(rune)
     return drops
 
-def _rollSingleRune(level: int, minLevel: int = 0) -> Tuple[str, str]:
+def _rollSingleRune(level: int, minLevel: int = 0, maxLevel: int = 0, guaranteed: bool = False, marketSafe: bool = False) -> Tuple[str, str]:
     """returns (category, runeType)"""
     validRunes = []
     weights = []
@@ -114,14 +124,23 @@ def _rollSingleRune(level: int, minLevel: int = 0) -> Tuple[str, str]:
     for category, runeDict in ALL_RUNES.items():
         if category in NEVER_DROPPED_CATEGORIES:
             continue
+        if marketSafe and category == 'unique':
+            continue
         for runeType, rune in runeDict.items():
+            if marketSafe and runeType.startswith('perfect'):
+                continue
             runeMinLevel = getattr(rune, 'minItemLevel', 1)
+            if marketSafe and (runeMinLevel or 0) > level:
+                continue
 
             if minLevel:
                 if (runeMinLevel or 0) < minLevel:
                     continue
 
-            weight = calculateRuneWeight(runeMinLevel, level, baseWeight=rune.dropWeight)
+            weight = calculateRuneWeight(runeMinLevel, level, maxLevel, baseWeight=rune.dropWeight, guaranteed=guaranteed)
+
+            if weight is None:
+                continue
 
             if qualityBiasExponent != 0:
                 weight *= (100 / max(1, rune.dropWeight)) ** qualityBiasExponent

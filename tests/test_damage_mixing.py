@@ -162,7 +162,7 @@ def test_a_real_attack_deals_the_mix():
     from _playthroughLib import _pickAbility
     random.seed(5)
     player = Warrior('Mix'); _equip(player, 'weapon', 'weapon', 'gain_fire_as_cold', 50) # a Warrior's own damage is fire
-    enemy = createEnemy(10); enemy._stats['Bonuses']['chance_to_block'] = 0; enemy._stats['evasion'] = 0
+    enemy = createEnemy(10); enemy._stats['Bonuses']['chance_to_block'] = 0; enemy._stats['evasion'] = 0; enemy._stats['energy_shield'] = 0 # a shield would soak the whole hit before the mix shows
     cm = CombatManager(); cm.startBattle(player, [enemy])
     lines = []
     handler = lambda e: lines.append(e.text)

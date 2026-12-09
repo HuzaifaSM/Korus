@@ -24,13 +24,19 @@ ROOM_STYLES = {
     RoomType.BOSS: ("♛", "bold gold1"),
 }
 CONNECTOR_STYLE = "grey50"
+CELL_WIDTH = 4 # how far apart room columns are drawn
+
+ROOM_LABELS = {
+    RoomType.COMBAT: "Combat", RoomType.ELITE: "Elite", RoomType.REST: "Rest", RoomType.MERCHANT: "Merchant",
+    RoomType.TREASURE: "Treasure", RoomType.EVENT: "Event", RoomType.BOSS: "Boss",
+}
 
 NO_REPEAT_TYPES = {RoomType.REST, RoomType.MERCHANT, RoomType.TREASURE, RoomType.EVENT}
 
 ROOM_WEIGHTS_BY_DEPTH = {
-    'early': {RoomType.COMBAT: 45, RoomType.ELITE: 5,  RoomType.REST: 12, RoomType.MERCHANT: 12, RoomType.TREASURE: 12, RoomType.EVENT: 14},
-    'mid':   {RoomType.COMBAT: 38, RoomType.ELITE: 15, RoomType.REST: 12, RoomType.MERCHANT: 10, RoomType.TREASURE: 11, RoomType.EVENT: 14},
-    'late':  {RoomType.COMBAT: 32, RoomType.ELITE: 24, RoomType.REST: 12, RoomType.MERCHANT: 8,  RoomType.TREASURE: 10, RoomType.EVENT: 14},
+    'early': {RoomType.COMBAT: 45, RoomType.ELITE: 5,  RoomType.REST: 12, RoomType.MERCHANT: 6,  RoomType.TREASURE: 12, RoomType.EVENT: 14},
+    'mid':   {RoomType.COMBAT: 38, RoomType.ELITE: 15, RoomType.REST: 12, RoomType.MERCHANT: 5,  RoomType.TREASURE: 11, RoomType.EVENT: 14},
+    'late':  {RoomType.COMBAT: 32, RoomType.ELITE: 24, RoomType.REST: 12, RoomType.MERCHANT: 4,  RoomType.TREASURE: 10, RoomType.EVENT: 14},
 }
 
 class DungeonNode:
@@ -130,55 +136,96 @@ class DungeonMapGraph:
 
                 node.roomType = random.choices(list(candidates.keys()), weights=list(candidates.values()), k=1)[0]
 
-    def _connectorRow(self, lowerFloor: int) -> List[Text]:
-        glyphs: Dict[int, set] = {c: set() for c in range(self.width)}
+    # -- drawing -- #
+    def _x(self, column: int) -> int:
+        """horizontal position of a column. Rooms sit CELL_WIDTH apart so a diagonal path has room to sit between two columns"""
+        return 2 + column * CELL_WIDTH
+
+    @staticmethod
+    def _blankRow(length: int) -> list:
+        return [(' ', '')] * length
+
+    def _connectorRows(self, lowerFloor: int, length: int) -> list:
+        """The two rows between a floor and the one above it. Top row: where each path travels (straight or diagonal).
+        Bottom row, nearest the room: a stem leaving it, which becomes Y or T where the room's path splits."""
+        arms = self._blankRow(length)
+        stems = self._blankRow(length)
 
         for nodeId in self.floorNodeIds[lowerFloor]:
             node = self.nodes[nodeId]
+            x = self._x(node.column)
+            exits = len(node.connections)
+            stems[x] = ('Y' if exits == 2 else 'T' if exits >= 3 else '│', CONNECTOR_STYLE)
+
             for targetId in node.connections:
                 targetColumn = self.nodes[targetId].column
                 if targetColumn == node.column:
-                    glyphs[node.column].add('|')
-                elif targetColumn > node.column:
-                    glyphs[node.column].add('╱')
-                else:
-                    glyphs[node.column].add('╲')
+                    arms[x] = ('│', CONNECTOR_STYLE)
+                    continue
+                glyph = '╱' if targetColumn > node.column else '╲'
+                armX = x + (CELL_WIDTH // 2 if targetColumn > node.column else -(CELL_WIDTH // 2))
+                existing = arms[armX][0]
+                arms[armX] = ('╳' if existing not in (' ', glyph) else glyph, CONNECTOR_STYLE) # two paths crossing
 
-        row = []
-        for c in range(self.width):
-            marks = glyphs[c]
-            if not marks:
-                symbol = ""
-            elif len(marks) > 1:
-                symbol = "┼"
-            else:
-                symbol = next(iter(marks))
-            row.append(Text(symbol, style=CONNECTOR_STYLE))
-        return row
+        return [arms, stems]
 
-    def render(self, currentNodeId: str = None) -> Table:
-        table = Table(show_header=False, show_lines=False, box=None, padding=(0, 1))
-        for _ in range(self.width):
-            table.add_column(justify="center")
+    def render(self, currentNodeId: str = None, choices: Dict[str, str] = None, entranceNumbers: bool = False) -> Text:
+        """Draws the map, boss at the top. `choices` puts a number beside the rooms the player can pick next, and
+        `entranceNumbers` numbers the entrances underneath them, in the same order they are offered"""
+        choices = choices or {}
+        length = self.width * CELL_WIDTH + 2
+        rows = []
 
         for floor in range(self.floorCount - 1, -1, -1):
-            row = [""] * self.width
+            row = self._blankRow(length)
             for nodeId in self.floorNodeIds[floor]:
                 node = self.nodes[nodeId]
                 symbol, colour = ROOM_STYLES[node.roomType]
+                x = self._x(node.column)
 
                 if node.id == currentNodeId:
-                    cell = Text(f" {symbol}", style=f"bold {colour} reverse")
+                    row[x] = (symbol, f"bold {colour} reverse")
                 elif node.completed:
-                    cell = Text(symbol, style=f"dim {colour}")
+                    row[x] = (symbol, f"dim {colour}")
                 else:
-                    cell = Text(symbol, style=colour)
+                    row[x] = (symbol, colour)
 
-                row[node.column] = cell
-            table.add_row(*row)
+                for offset, char in enumerate(choices.get(node.id, ''), 1):
+                    row[x + offset] = (char, "bold cyan")
+            rows.append(row)
+
+            if floor == 0 and entranceNumbers:
+                numberRow = self._blankRow(length + 2)
+                for number, nodeId in enumerate(self.startNodeIds, 1):
+                    for offset, char in enumerate(str(number)):
+                        numberRow[self._x(self.nodes[nodeId].column) + offset] = (char, "bold cyan")
+                rows.append(numberRow)
 
             if floor > 0:
-                table.add_row(*self._connectorRow(floor - 1))
+                rows.extend(self._connectorRows(floor - 1, length))
 
-        return table
+        text = Text()
+        for row in rows:
+            for char, style in row:
+                text.append(char, style=style or None)
+            text.append("\n")
+        return text
 
+    @staticmethod
+    def renderKey() -> Text:
+        text = Text()
+        text.append("Rooms: ", style="bold")
+        for roomType, label in ROOM_LABELS.items():
+            symbol, colour = ROOM_STYLES[roomType]
+            text.append(symbol, style=colour)
+            text.append(f" {label}   ")
+        text.append("\nPaths: ", style="bold")
+        text.append("│ ╱ ╲", style=CONNECTOR_STYLE)
+        text.append(" lead to the next room   ")
+        text.append("Y", style=CONNECTOR_STYLE)
+        text.append(" a room with two ways on   ")
+        text.append("T", style=CONNECTOR_STYLE)
+        text.append(" three ways on   ")
+        text.append("╳", style=CONNECTOR_STYLE)
+        text.append(" paths cross")
+        return text

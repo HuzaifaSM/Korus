@@ -213,15 +213,10 @@ class Marauder(Player):
         hasActed = self.combatUnit.hasActed if self.combatUnit else False
         if hasActed:
             if self._ascendancy == 'Sovereign':
-                if damageType in DIVINE_RES:
-                    attacker._logDamage(f"{self._name}'s Sovereign (Acted, Divine Damage)", percent=-0.3)
-                    finalDamage = finalDamage * 0.7
-                else:
-                    attacker._logDamage(f"{self._name}'s Sovereign (Acted)", percent=-0.2)
-                    finalDamage = finalDamage * 0.8
+                hit.moreTaken(0.7, f"{self._name}'s Sovereign (Acted, Divine Damage)", DIVINE_RES) # worded '20% Less Damage, 30% Less if Divine'
+                hit.moreTaken(0.8, f"{self._name}'s Sovereign (Acted)", tuple(t for t in hit.parts if t not in DIVINE_RES))
             else:
-                attacker._logDamage(f"{self._name}'s Marauder (Attacked after acting)", percent=-0.1)
-                finalDamage = finalDamage * 0.9
+                hit.moreTaken(0.9, f"{self._name}'s Marauder (Attacked after acting)") # worded '10% Less Damage to you'
             if self._ascendancy == 'Dreadnought':
                 dmg = self._maxHealth * 0.05
                 bus.emit(Narration(f"[asc_dreadnought]Dreadnought: {attacker._name} takes 5% of your Max HP as True Damage for attacking you after you acted![/asc_dreadnought]"))
@@ -229,8 +224,7 @@ class Marauder(Player):
                 self.heal(dmg, reason="Dreadnought (Retaliation)")
         else:
             if self._ascendancy == 'Dreadnought' and attacker._health < self._health:
-                attacker._logDamage(f"{self._name}'s Dreadnought (Enemy Health Advantage)", percent=-0.15)
-                finalDamage = finalDamage * 0.85
+                hit.increaseTaken(-0.15, f"{self._name}'s Dreadnought (Enemy Health Advantage)") # worded 'the damage is reduced by 15%'
                 self.gainDamageReduction()
             else:
                 if self.siphonedDamage > 0 and not self._stats['Bonuses'].get('siphon_immune', 0):
@@ -374,16 +368,14 @@ class Marauder(Player):
                 self._tempAdd('crit_multi', -(0.15 * stacksConsumed))
                 self.butcherSlaughter = 0
 
-                self._logDamage(f"Slaughterfeast ({stacksConsumed} Slaughter consumed)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                hit.increase(dmgPerStack * stacksConsumed, f"Slaughterfeast ({stacksConsumed} Slaughter consumed)")
                 lsGain = lsPerStack * stacksConsumed
                 self._tempAdd('lifesteal', lsGain)
                 self._butcherSlaughterfeastLifesteal += lsGain
                 bus.emit(Narration(f"[asc_butcher]Butcher: Slaughterfeast consumes {stacksConsumed} Slaughter! +{int(dmgPerStack * stacksConsumed * 100)}% Damage, +{lsGain}% Lifesteal.[/asc_butcher]"))
 
             if 'marked_bonus_damage' in ability.tags and targetEntity.marked:
-                self._logDamage("Marked Target (Butcher)", percent=0.25)
-                damageDealt = damageDealt * 1.25
+                hit.increase(0.25, "Marked Target (Butcher)")
 
             if 'aoe_carves_marked' in ability.tags and targetEntity.marked:
                 targetEntity.applyCarved()
@@ -401,9 +393,9 @@ class Marauder(Player):
                 armourPct = consumeFx.get('added_armour_percent', 0) / 100
 
                 stacksConsumed = targetEntity.removeCrush()
-                self._logDamage(f"Sunder ({stacksConsumed} Crush consumed)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
-                armourGain = int(damageDealt * armourPct) # added armour is a whole-number stat
+                hit.increase(dmgPerStack * stacksConsumed, f"Sunder ({stacksConsumed} Crush consumed)")
+                hit.damage = damageDealt
+                armourGain = int(hit.projectedTotal() * armourPct) # added armour is a whole-number stat
                 self._tempAdd('added_armour', armourGain)
                 bus.emit(Narration(f"[asc_colossus]Colossus: Sunder shatters {stacksConsumed} Crush stack(s)! +{int(dmgPerStack * stacksConsumed * 100)}% Damage, +{armourGain} Added Armour.[/asc_colossus]"))
 
@@ -461,8 +453,7 @@ class Marauder(Player):
                 threshold = fx.get('threshold_percent', 0) / 100
                 mult = fx.get('damage_multiplier', 100) / 100
                 if threshold and targetEntity._health <= targetEntity._maxHealth * threshold:
-                    self._logDamage("Low HP Finisher (Harrower)", percent=mult - 1)
-                    damageDealt = damageDealt * mult
+                    hit.increase(mult - 1, "Low HP Finisher (Harrower)")
                     bus.emit(Narration(f"[asc_harrower]Harrower: {targetEntity._name} is running out of road - damage increased![/asc_harrower]"))
 
             if 'grants_empowerment' in ability.tags:
@@ -477,8 +468,7 @@ class Marauder(Player):
                 self._logDamage("Stored Damage from Prevented Hits (Colossus)", flat=self.colossusDamage)
             damageDealt += self.colossusDamage
             if self.colossusEsBroken:
-                self._logDamage(f"Energy Shield Broken ({self.maxEnergyShield} Max ES, Colossus)", percent=(self.maxEnergyShield // 5) / 100)
-                damageDealt = damageDealt * (1 + ((self.maxEnergyShield // 5) / 100))
+                hit.increase((self.maxEnergyShield // 5) / 100, f"Energy Shield Broken ({self.maxEnergyShield} Max ES, Colossus)")
 
         if self._ascendancy == 'Dreadnought':
             if self.dreadnoughtDamage:
@@ -487,16 +477,12 @@ class Marauder(Player):
 
         elif self._ascendancy == 'Harrower':
             if self.harrowerSpeedBuffGained:
-                self._logDamage("Siphoned Speed above 0.25 (Harrower)", percent=0.4)
-                damageDealt = damageDealt * 1.4
-            if self.harrowerEmpowered and damageType == 'cold':
-                self._logDamage("Empowerment (Harrower)", percent=0.3)
-                damageDealt = damageDealt * 1.3
+                hit.increase(0.4, "Siphoned Speed above 0.25 (Harrower)")
+            if self.harrowerEmpowered:
+                hit.increase(0.3, "Empowerment (Harrower)", ('cold',))
 
-        elif self._ascendancy == 'Butcher' and damageType == 'cold':
-            if self.butcherSlaughter:
-                self._logDamage(f"Slaughter ({self.butcherSlaughter} stacks)", percent=0.1 * self.butcherSlaughter)
-            damageDealt = damageDealt * (1 + (0.1 * self.butcherSlaughter))
+        elif self._ascendancy == 'Butcher' and self.butcherSlaughter:
+            hit.increase(0.1 * self.butcherSlaughter, f"Slaughter ({self.butcherSlaughter} stacks)", ('cold',))
 
         hit.damage = damageDealt
         hit.retype(damageType)

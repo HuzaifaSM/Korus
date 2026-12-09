@@ -319,8 +319,9 @@ def _createAffixList() -> Dict[str, Dict[str, Affix]] | Dict[str, Affix]:
 def rollAffix(equipType: str, affixType: str, itemLevel: int, rarity: str,
               excludeIds: Set[str] = None, affixPool: str = 'affixes',
               tierBias: float = 0.0, defenseType: str = None,
-              minAffixLevel: int | None = None, noEmpty: bool = False) -> Optional[Affix]:
-    """affixPool = 'affixes' or 'market'"""
+              minAffixLevel: int | None = None, noEmpty: bool = False,
+              categoryWeights: Optional[Dict[str, float]] = None) -> Optional[Affix]:
+    """affixPool = 'affixes' or 'market'. categoryWeights multiplies the weight of any affix carrying one of its categories"""
     from .items import ItemRarity
     baseEmptyChance = {
         ItemRarity.COMMON: 0.4,
@@ -379,6 +380,9 @@ def rollAffix(equipType: str, affixType: str, itemLevel: int, rarity: str,
                     tierRatio = tierNum / maxTier
                     multiplier = 1.0 + (tierBias * tierRatio * 3.0)
                     baseWeight = int(baseWeight * multiplier)
+
+                if categoryWeights:
+                    baseWeight *= max((categoryWeights.get(category, 1.0) for category in affix.categories), default=1.0)
 
                 weights.append(baseWeight)
 

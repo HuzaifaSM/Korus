@@ -9,7 +9,7 @@ from ..items.equipmentFactory import EquipmentFactory
 from ..dungeons.dungeonMap import generateDungeonMap
 from ..runeDrops import rollRuneDrops
 from ..abilities import ENEMY_ABILITIES, ENEMY_AFFIX_ABILITIES, EnemyAbility, BasicAttack
-from ..styles import console
+from ..styles import console, RARITY_COLOURS
 from ..mathUtils import roundHalfUp
 from ..difficulty import getActiveDifficulty
 from .enemyAi import EnemyAI
@@ -23,6 +23,7 @@ class EnemyRarity(Enum):
     RARE = "rare"
     EPIC = "epic"
     LEGENDARY = "legendary"
+    BOSS = "boss" # never rolled at random, only given to dungeon bosses
 
     @property
     def num(self) -> int:
@@ -34,7 +35,9 @@ class EnemyRarity(Enum):
             return 3
         elif self.value == 'legendary':
             return 4
-        return 1 
+        elif self.value == 'boss':
+            return 5
+        return 1
 
 class EnemyClass(Enum):
     ATTACKER = "attacker"
@@ -103,7 +106,7 @@ def rollAggressionAndCautious(enemyClass: EnemyClass, subclass: Optional[EnemySu
     cautious = BASE_CAUTIOUS[enemyClass] + SUBCLASS_CAUTIOUS_SHIFT.get(subclass, 0.0)
     return min(1.0, max(0.0, aggression)), min(1.0, max(0.0, cautious))
 
-ENEMY_RARITY_WEIGHTS = {
+ENEMY_RARITY_WEIGHTS = { # BOSS is deliberately missing, so it can never be rolled
     EnemyRarity.COMMON: 70,
     EnemyRarity.RARE: 22,
     EnemyRarity.EPIC: 7,
@@ -114,7 +117,8 @@ ENEMY_RARITY_AI_DIFFICULTY = {
     EnemyRarity.COMMON: 0.3,
     EnemyRarity.RARE: 0.55,
     EnemyRarity.EPIC: 0.75,
-    EnemyRarity.LEGENDARY: 0.95
+    EnemyRarity.LEGENDARY: 0.95,
+    EnemyRarity.BOSS: 0.95
 }
 
 ENEMY_RARITY_STAT_MULT = {
@@ -122,16 +126,43 @@ ENEMY_RARITY_STAT_MULT = {
     EnemyRarity.RARE: 1.25,
     EnemyRarity.EPIC: 1.6,
     EnemyRarity.LEGENDARY: 2.2,
+    EnemyRarity.BOSS: 2.2,
 }
 
 ENEMY_AFFIXES_PER_RARITY = {
     EnemyRarity.COMMON: 1,
     EnemyRarity.RARE: 2,
     EnemyRarity.EPIC: 3,
-    EnemyRarity.LEGENDARY: 4
+    EnemyRarity.LEGENDARY: 4,
+    EnemyRarity.BOSS: 4
 }
 
-def rollEnemyRarity(level: int = 0) -> EnemyRarity:
+# how the player's Enemy Rarity moves weight between rarities, in the same way Item Rarity does for items:
+# at +100% Enemy Rarity this share of Common's weight moves up (or, below 0%, this share of every higher rarity falls back to Common)
+ENEMY_RARITY_BONUS_FACTOR = 0.5
+ENEMY_RARITY_BONUS_SHARES = {EnemyRarity.RARE: 0.5, EnemyRarity.EPIC: 0.35, EnemyRarity.LEGENDARY: 0.15}
+
+def shiftEnemyRarityWeights(weights: Dict[EnemyRarity, float], rarityBonus: float) -> Dict[EnemyRarity, float]:
+    """rarityBonus is the player's Enemy Rarity as a fraction (0.25 = +25%). Positive makes higher rarities more likely, negative less"""
+    if rarityBonus == 0:
+        return weights
+    shifted = dict(weights)
+    if rarityBonus > 0:
+        moved = weights[EnemyRarity.COMMON] * ENEMY_RARITY_BONUS_FACTOR * rarityBonus
+        shifted[EnemyRarity.COMMON] = max(weights[EnemyRarity.COMMON] * 0.05, weights[EnemyRarity.COMMON] - moved)
+        moved = weights[EnemyRarity.COMMON] - shifted[EnemyRarity.COMMON] # what actually moved, after the floor
+        for rarity, share in ENEMY_RARITY_BONUS_SHARES.items():
+            shifted[rarity] += moved * share
+    else:
+        returned = 0.0
+        for rarity in ENEMY_RARITY_BONUS_SHARES:
+            drop = weights[rarity] * min(1.0, ENEMY_RARITY_BONUS_FACTOR * -rarityBonus)
+            shifted[rarity] -= drop
+            returned += drop
+        shifted[EnemyRarity.COMMON] += returned
+    return shifted
+
+def rollEnemyRarity(level: int = 0, rarityBonus: float = 0.0) -> EnemyRarity:
     weights = ENEMY_RARITY_WEIGHTS.copy()
     shiftAmount = max(0.0, min(1.0, level / 100) + getActiveDifficulty().getEnemyRarityShiftBonus()) if level > 0 else getActiveDifficulty().getEnemyRarityShiftBonus()
     if shiftAmount > 0:
@@ -140,6 +171,8 @@ def rollEnemyRarity(level: int = 0) -> EnemyRarity:
         weights[EnemyRarity.RARE] += commonReduction * 0.5
         weights[EnemyRarity.EPIC] += commonReduction * 0.35
         weights[EnemyRarity.LEGENDARY] += commonReduction * 0.15
+
+    weights = shiftEnemyRarityWeights(weights, rarityBonus)
 
     totalWeight = sum(weights.values())
     roll = random.uniform(0, totalWeight)
@@ -172,8 +205,8 @@ DAMAGE_TYPES = ['physical', 'fire', 'cold', 'lightning', 'dark', 'holy', 'arcane
 class Enemy(Entity):
     def __init__(self, name: str, level: int = 1, health: int = 20, damage: int = 3, critChance: float = 0.05, critMulti: float = 1.5, damageType: str = "physical",
                  speed: float = 0.8, lootTable: LootTable = None, rarityModifier: float = 1.0, quantityModifier: float = 1.0, playerClass: str = None, playerName: str = None,
-                 rarity: EnemyRarity = None, enemyClass: EnemyClass = None, enemySubclass: EnemySubclass = None, groupSize: int = 1):
-        self.rarity = rarity or rollEnemyRarity(level)
+                 rarity: EnemyRarity = None, enemyClass: EnemyClass = None, enemySubclass: EnemySubclass = None, groupSize: int = 1, enemyRarityBonus: float = 0.0):
+        self.rarity = rarity or rollEnemyRarity(level, enemyRarityBonus)
         difficulty = getActiveDifficulty()
         self.aiDifficulty = min(1.0, max(0.0, ENEMY_RARITY_AI_DIFFICULTY[self.rarity] + difficulty.getAiDifficultyBonus()))
         statMult = ENEMY_RARITY_STAT_MULT[self.rarity]
@@ -233,9 +266,34 @@ class Enemy(Entity):
         self.barbs = 0
 
         self._generateAffixes()
+        self._buildDisplayName()
         self._generateEquipment(playerClass, playerName)
         self._generateInventory()
         self._recalculateStats(False)
+
+    @staticmethod
+    def _namingAffix(affixes: list[EnemyAffix]) -> Optional[EnemyAffix]:
+        """The affix an enemy is named after: the highest level requirement it has, a random one of them if several tie"""
+        if not affixes:
+            return None
+        highest = max(a.levelReq for a in affixes)
+        return random.choice([a for a in affixes if a.levelReq == highest])
+
+    def _buildDisplayName(self):
+        """Names the enemy '<Prefix> <name> <Suffix>' after its strongest prefix and suffix. Rarity is shown by colour instead"""
+        self.baseName = self._name
+        prefix = self._namingAffix(self.prefixes)
+        suffix = self._namingAffix(self.suffixes)
+        parts = [prefix.name if prefix else None, self.baseName]
+        if suffix:
+            parts.append(suffix.name if suffix.name.lower().startswith('of ') else f"of {suffix.name}")
+        self._name = " ".join(part for part in parts if part)
+
+    @property
+    def styledName(self) -> str:
+        """The enemy's name in its rarity colour, the same colours equipment rarities use"""
+        colour = RARITY_COLOURS.get(self.rarity.value, 'white')
+        return f"[{colour}]{self._name}[/{colour}]"
 
     @property
     def affixes(self) -> list[EnemyAffix]:
@@ -341,16 +399,16 @@ class Enemy(Entity):
         damageDealt = hit.damage
         damageType = hit.primary
 
-        damageDealt = damageDealt * (1 - (self.tortureStacks * 0.02))
+        hit.increase(-0.02 * self.tortureStacks, f"{self._name}'s Torture ({self.tortureStacks} stacks)")
 
         if self.shameTurns > 0:
-            damageDealt = damageDealt * 0.9
+            hit.more(0.9, f"{self._name}'s Shame") # Shame is worded '10% Less Damage'
 
         if self.marked:
-            damageDealt = damageDealt * 1.1
+            hit.increase(0.1, f"{self._name} is Marked")
 
         if self.phasedTurns > 0:
-            damageDealt = damageDealt * 0.9
+            hit.increase(-0.1, f"{self._name} is Phased")
 
         if self.barbs > 0:
             selfDmg = 0.01 * self._maxHealth
@@ -370,21 +428,19 @@ class Enemy(Entity):
         damageTaken = hit.damage
         damageType = hit.primary
 
-        damageTaken = damageTaken * (1 + (self.tortureStacks * 0.02))
-
-        if damageType == 'chaos':
-            damageTaken = damageTaken * (1 + (self.corruption * 0.02))
+        hit.increaseTaken(self.tortureStacks * 0.02, f"{self._name}'s Torture ({self.tortureStacks} stacks)")
+        hit.increaseTaken(self.corruption * 0.02, f"{self._name}'s Corruption ({self.corruption} stacks)", ('chaos',))
 
         if self.ruin > 0:
             if self.tainted:
-                damageTaken = damageTaken * 1.1
+                hit.increaseTaken(0.1, f"{self._name} is Tainted")
             elif self.desecrated:
-                damageTaken = damageTaken * 1.2
+                hit.increaseTaken(0.2, f"{self._name} is Desecrated")
 
-        damageTaken = damageTaken * (1 + (self.necrosis * 0.03)) # was int(damageTaken * 1 + (necrosis * 0.03)): the missing brackets added a fraction of a point, which int() then threw away, so Necrosis did nothing
+        hit.increaseTaken(self.necrosis * 0.03, f"{self._name}'s Necrosis ({self.necrosis} stacks)")
 
         if self.marked:
-            damageTaken = damageTaken * 1.25
+            hit.increaseTaken(0.25, f"{self._name} is Marked")
 
         hit.damage = damageTaken
         hit.retype(damageType)
@@ -629,7 +685,7 @@ def groupSizeMultiplier(numEnemies: int) -> float:
     return GROUP_SIZE_FLOOR + (1.0 - GROUP_SIZE_FLOOR) * (GROUP_SIZE_DECAY ** (numEnemies - 1))
 
 def createEnemy(level: int = 1, difficulty: float = 1.0, rarity: float = 0, quantity: float = 0, playerClassName: str = None, playerName: str = None,
-                 enemyClass: EnemyClass = None, groupSize: int = 1, playerLevel: int = None, forcedRarity: EnemyRarity = None) -> Enemy:
+                 enemyClass: EnemyClass = None, groupSize: int = 1, playerLevel: int = None, forcedRarity: EnemyRarity = None, enemyRarityBonus: float = 0.0) -> Enemy:
     rarity += 1
     quantity += 1
 
@@ -656,7 +712,7 @@ def createEnemy(level: int = 1, difficulty: float = 1.0, rarity: float = 0, quan
 
     name = f"{ELEMENTAL_NAME[element]} {random.choice(NAMES)}"
     enemy = Enemy(name, level, baseHealth, baseDamage, baseCritChance, baseCritMulti, element, baseSpeed, loot, rarity, quantity, playerClassName, playerName,
-                  rarity=forcedRarity, enemyClass=enemyClass, groupSize=groupSize)
+                  rarity=forcedRarity, enemyClass=enemyClass, groupSize=groupSize, enemyRarityBonus=enemyRarityBonus)
     enemy._health = enemy._maxHealth
 
     dungeonMap = generateDungeonMap(level, playerLevel if playerLevel is not None else level)

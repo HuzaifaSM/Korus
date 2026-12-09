@@ -5,9 +5,9 @@ from .player_classes.classes import CLASSES, DESCRIPTIONS
 from .player_classes.base import Player
 from scripts.input.inputProvider import ask
 
-def selectClass(name: str, quick: bool = False) -> Player:
+def selectClass(quick: bool = False) -> Player:
     if quick:
-        return CLASSES['Warrior'](name)
+        return CLASSES['Warrior']('The Hero')
     while True:
         clearScreen()
         printHeader("Class Select")
@@ -25,7 +25,7 @@ def selectClass(name: str, quick: bool = False) -> Player:
 
                 confirm = ask("[cyan]Play as this class? (y/n):[/cyan] ").strip().lower()
                 if confirm == 'y':
-                    return CLASSES[chosen](name)
+                    return CLASSES[chosen]('The Hero')
         except (ValueError, IndexError):
             printWarning("Invalid choice. Please try again.")
 

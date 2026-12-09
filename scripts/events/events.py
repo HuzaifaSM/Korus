@@ -1,6 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Optional, TYPE_CHECKING
+from typing import Dict, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from scripts.entities import Entity
@@ -21,6 +21,7 @@ class DamageTaken(GameEvent):
     shieldPrevented: int
     healthRemaining: int
     maxHealth: int
+    parts: Optional[Dict[str, int]] = None # for a hit of several damage types: how much of the damage taken each one was, adding up to 'amount'
 
 @dataclass(frozen=True)
 class ShieldAbsorbed(GameEvent):

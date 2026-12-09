@@ -326,8 +326,7 @@ class Wanderer(Player):
                     target.tortureStacks += 1
             doubleDamageChance = target.tortureStacks / (100 if not self.devastation else 50)
             if self._lostAttackActive and random.random() <= doubleDamageChance:
-                self._logDamage(f"Torture Proc ({target.tortureStacks} Torture, Mindbreaker)", percent=1.0)
-                finalDamage *= 2
+                hit.increase(1.0, f"Torture Proc ({target.tortureStacks} Torture, Mindbreaker)")
                 self._queueEffect(Effects.createOtherworldExposure())
         hit.damage = finalDamage
         return
@@ -458,8 +457,7 @@ class Wanderer(Player):
                 dmgPerStack = fx.get('damage_per_stack', 0) / 100
                 stacksConsumed = self.fracture
                 self.loseAllFracture()
-                self._logDamage(f"Consumed {stacksConsumed} Fracture ({ability.name})", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                hit.increase(dmgPerStack * stacksConsumed, f"Consumed {stacksConsumed} Fracture ({ability.name})")
                 bus.emit(Narration(f"[asc_fractured]Fractured: {ability.name} consumes {stacksConsumed} Fracture for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_fractured]"))
 
             if self._ascendancy == 'Manifestation' and 'consumes_higher_resource' in ability.tags and (self.hope > 0 or self.hopeless > 0):
@@ -473,8 +471,7 @@ class Wanderer(Player):
                     stacksConsumed = self.hopeless
                     for _ in range(stacksConsumed):
                         self.loseHopeless()
-                self._logDamage(f"Consumed {stacksConsumed} stacks ({ability.name})", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                hit.increase(dmgPerStack * stacksConsumed, f"Consumed {stacksConsumed} stacks ({ability.name})")
                 bus.emit(Narration(f"[asc_manifestation]Manifestation: {ability.name} consumes {stacksConsumed} stacks for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_manifestation]"))
 
             if self._ascendancy == 'Weaver' and 'consumes_imbalance' in ability.tags and self.hope != self.hopeless:
@@ -500,8 +497,7 @@ class Wanderer(Player):
                 if self.hunted == 3:
                     self._tempAdd('crit_chance', -1)
                 self.hunted = 0
-                self._logDamage(f"Consumed {stacksConsumed} Hunted ({ability.name})", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                hit.increase(dmgPerStack * stacksConsumed, f"Consumed {stacksConsumed} Hunted ({ability.name})")
                 bus.emit(Narration(f"[asc_abyssal]Abyssal: {ability.name} consumes {stacksConsumed} Hunted for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_abyssal]"))
 
             if self._ascendancy == 'Warper' and 'consumes_warped_amplified' in ability.tags and self.warped:
@@ -545,74 +541,56 @@ class Wanderer(Player):
 
             if self._ascendancy != 'Abyssal':
                 lostMulti = 1.5 + self._stats['Bonuses'].get('lost_damage_increased', 0) / 100
-                self._logDamage("Lost", percent=lostMulti - 1)
-                damageDealt = damageDealt * lostMulti
+                hit.more(lostMulti, "Lost") # worded '50% More Damage'
             if self._ascendancy == 'Fractured':
                 self.gainFracture()
                 if self.radiance:
                     self.gainFracture()
                 if self.hope < self.hopeless:
-                    self._logDamage("Hopeless > Hope, Lost Attack (Fractured)", percent=0.6)
-                    damageDealt = damageDealt * 1.6
+                    hit.increase(0.6, "Hopeless > Hope, Lost Attack (Fractured)")
             elif self._ascendancy == 'Weaver' and self.harmony:
-                heal = damageDealt * 0.1 # Entity.heal rounds it
+                hit.damage = damageDealt
+                heal = hit.projectedTotal() * 0.1 # Entity.heal rounds it
                 self.heal(heal, reason="Harmony (Weaver, 10% of Lost Damage Dealt)")
 
             self.randomGainHopeOrHopeless()
 
-        if self.hope > 0 and damageType == 'psychic':
-            self._logDamage("Hope", percent=0.1 * self.hope)
-            damageDealt = damageDealt * (1 + (0.1 * self.hope))
+        if self.hope > 0:
+            hit.increase(0.1 * self.hope, "Hope", ('psychic',))
 
         if self.devastation:
-            self._logDamage("Devastation", percent=1.5 if self._ascendancy == 'Abyssal' else 1.0)
-            damageDealt = damageDealt * (2.5 if self._ascendancy == 'Abyssal' else 2)
+            hit.increase(1.5 if self._ascendancy == 'Abyssal' else 1.0, "Devastation")
 
         if self._ascendancy == 'Fractured' and self.fracture > 0:
-            if damageType == 'psychic':
-                self._logDamage(f"Fracture ({self.fracture} stacks)", percent=0.05 * self.fracture)
-                damageDealt = damageDealt * (1 + 0.05 * self.fracture)
+            hit.increase(0.05 * self.fracture, f"Fracture ({self.fracture} stacks)", ('psychic',))
             if self.fracture >= 5:
-                self._logDamage("Max Fracture (5 stacks)", percent=0.5)
-                damageDealt = damageDealt * 1.5
+                hit.increase(0.5, "Max Fracture (5 stacks)")
             if self.hope > self.hopeless and not crit:
-                self._logDamage("Hope > Hopeless, Non-Critical (Fractured)", percent=-0.4)
-                damageDealt = damageDealt * 0.6
+                hit.more(0.6, "Hope > Hopeless, Non-Critical (Fractured)") # worded '40% Less Damage'
 
         elif self._ascendancy == 'Manifestation':
-            if self.transcendence and damageType == 'psychic':
-                self._logDamage("Transcendence (Manifestation)", percent=0.25)
-                damageDealt = damageDealt * 1.25
-            if self.manifestationIncreasedDamagePercent:
-                self._logDamage("Consumed Hopeless (Manifestation)", percent=self.manifestationIncreasedDamagePercent)
-            damageDealt = damageDealt * (1 + self.manifestationIncreasedDamagePercent)
+            if self.transcendence:
+                hit.increase(0.25, "Transcendence (Manifestation)", ('psychic',))
+            hit.increase(self.manifestationIncreasedDamagePercent, "Consumed Hopeless (Manifestation)")
             self.manifestationIncreasedDamagePercent = 0
 
         elif self._ascendancy == 'Weaver':
             if self.wovenDamage:
                 self._logDamage("Woven Damage (Weaver)", flat=self.wovenDamage)
             damageDealt += self.wovenDamage
-            if damageType == 'psychic':
-                self._logDamage("Psychic Damage (Weaver)", percent=0.2)
-                damageDealt = damageDealt * 1.2
-            else:
-                self._logDamage("Non-Psychic Damage (Weaver)", percent=-0.3)
-                damageDealt = damageDealt * 0.7
+            hit.increase(0.2, "Psychic Damage (Weaver)", ('psychic',))
+            hit.more(0.7, "Non-Psychic Damage (Weaver)", tuple(t for t in hit.parts if t != 'psychic')) # worded '30% Less Non-Psychic Damage dealt'
             if self.harmony:
-                self._logDamage("Harmony (Weaver)", percent=0.3)
-                damageDealt = damageDealt * 1.3
+                hit.increase(0.3, "Harmony (Weaver)")
 
         elif self._ascendancy == 'Abyssal':
-            self._logDamage("Abyssal (Always Lost, No Damage Bonus)", percent=-0.15)
-            damageDealt = damageDealt * 0.85
-            if damageType == 'psychic' and self.abyssalPsychicBuff:
-                self._logDamage("Cumulative Psychic Damage (Abyssal)", percent=self.abyssalPsychicBuff)
-            if damageType == 'psychic':
-                damageDealt = damageDealt * (1 + self.abyssalPsychicBuff)
+            hit.more(0.85, "Abyssal (Always Lost, No Damage Bonus)") # worded '15% Less Damage Dealt'
+            if self.abyssalPsychicBuff:
+                hit.increase(self.abyssalPsychicBuff, "Cumulative Psychic Damage (Abyssal)", ('psychic',))
             if self.hunted > 0:
-                self._logDamage(f"Hunted ({self.hunted} stacks)", percent=0.25 * self.hunted)
-            damageDealt = damageDealt * (1 + (0.25 * self.hunted))
-            self.abyssalDamageDealt += damageDealt
+                hit.increase(0.25 * self.hunted, f"Hunted ({self.hunted} stacks)")
+            hit.damage = damageDealt
+            self.abyssalDamageDealt += hit.projectedTotal()
 
         elif self._ascendancy == 'Warper' and self.warped:
             self.warped = False
@@ -635,10 +613,11 @@ class Wanderer(Player):
         damageType = hit.primary
 
         if self.devastation:
-            attacker._logDamage(f"{self._name}'s Devastation", percent=0.2 if self._ascendancy != 'Abyssal' else 0.3)
-            damageTaken = damageTaken * (1.2 if self._ascendancy != 'Abyssal' else 1.3)
+            hit.increaseTaken(0.2 if self._ascendancy != 'Abyssal' else 0.3, f"{self._name}'s Devastation")
 
-        if damageTaken >= round(self._maxHealth * self.lostPercent):
+        hit.damage = damageTaken
+        damageTakenNow = hit.projectedTotal() # Lost and Warper look at the damage taken with Devastation in it
+        if damageTakenNow >= round(self._maxHealth * self.lostPercent):
             self.lostTrigger = True
             bus.emit(Narration(f"\n[buff]Wanderer: Took more than 10% of max health as damage! Lost has been activated.[/buff]"))
 
@@ -650,7 +629,7 @@ class Wanderer(Player):
             attacker.damage(dmg, 'true')
 
         elif self._ascendancy == 'Warper':
-            if damageTaken <= int(self._maxHealth * 0.05):
+            if damageTakenNow <= int(self._maxHealth * 0.05):
                 self.lostTrigger = True
             if self.lostTrigger and not self.warped:
                 self.gainWarped()
@@ -660,17 +639,13 @@ class Wanderer(Player):
             self.gainHopeless()
 
         elif self._ascendancy == 'Abyssal':
-            if self.hunted > 0:
-                attacker._logDamage(f"{self._name}'s Hunted ({self.hunted} stacks)", percent=0.05 * self.hunted)
-            damageTaken = damageTaken * (1 + (0.05 * self.hunted))
+            hit.increaseTaken(0.05 * self.hunted, f"{self._name}'s Hunted ({self.hunted} stacks)")
 
         elif self._ascendancy == 'Mindbreaker':
             if not crit:
-                attacker._logDamage(f"{self._name}'s Mindbreaker (Non-Critical)", percent=-0.2)
-                damageTaken = damageTaken * 0.8
-            if self.radiance and damageType in OTHERWORLD_RES:
-                attacker._logDamage(f"{self._name}'s Mindbreaker Radiance (Otherworld Resistance)", percent=-0.3)
-                damageTaken = damageTaken * 0.7
+                hit.moreTaken(0.8, f"{self._name}'s Mindbreaker (Non-Critical)") # worded '20% Less Damage'
+            if self.radiance:
+                hit.moreTaken(0.7, f"{self._name}'s Mindbreaker Radiance (Otherworld Resistance)", OTHERWORLD_RES) # '30% Less Damage from Otherworld Damage'
 
         hit.damage = damageTaken
         hit.retype(damageType)

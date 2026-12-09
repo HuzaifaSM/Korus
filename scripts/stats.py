@@ -8,6 +8,7 @@ RESISTANCE_GROUPS = {
     'otherworld': ('chaos', 'ethereal', 'psychic'),
     'all': DAMAGE_TYPES,
 }
+ALL_DAMAGES = ('physical', 'fire', 'cold', 'lightning', 'dark', 'holy', 'arcane', 'earth', 'psychic', 'ethereal', 'chaos', 'elemental', 'divine', 'otherworld')
 
 RESISTANCE_BASE_CAP = 75
 RESISTANCE_HARD_CAP = 90
@@ -138,14 +139,14 @@ STATS.add(*ADDED_DAMAGE_STATS)
 
 # percentage increased damage of one type. Applied to that type's share of an attack once its mix is built (see items/damageMixing.py),
 # so damage gained as extra or converted into a type is increased by it too
-INCREASED_DAMAGE_STATS: Dict[str, str] = {f'increased_{_damageType}_damage': _damageType for _damageType in DAMAGE_TYPES} # stat key -> damage type
+INCREASED_DAMAGE_STATS: Dict[str, str] = {f'increased_{_damageType}_damage': _damageType for _damageType in ALL_DAMAGES} # stat key -> damage type
 STATS.add(*INCREASED_DAMAGE_STATS, percent=True, bonus=True)
 
 STATS.add('crit_chance', 'crit_multi', percent=True, divisor=100, bonus=True)
 STATS.add('stun_avoidance', 'crit_resistance', percent=True, cap=100, bonus=True)
 STATS.add('resistance_penetration', percent=True, cap=200, bonus=True)
 STATS.add('chance_to_block', percent=True, cap=75, bonus=True)
-STATS.add('enemy_quantity', cap=100, bonus=True)
+STATS.add('enemy_rarity', cap=100, bonus=True)
 STATS.add('healing_magnitude', default=100, bonus=True)
 
 STATS.add(
@@ -166,7 +167,7 @@ STATS.add(
 STATS.add(
     'item_rarity', 'item_quantity', 'xp_gain', 'gold_gain', 'added_multihits', 'hp_regen', 'stamina_regen',
     'added_damage', 'increased_damage', 'increased_health', 'added_health', 'health_on_hit', 'health_on_kill',
-    'stamina_on_hit', 'stamina_on_kill', 'thorns', 'execute_threshold', 'less_damage_taken',
+    'stamina_on_hit', 'stamina_on_kill', 'thorns', 'execute_threshold',
     'increased_damage_taken', 'ability_cost_multiplier',
     'rage_gain_on_attack', 'rage_gain_on_hit', 'max_rage', 'mastery_gain_flat', 'beast_form_damage_flat',
     'verdance_gain_flat', 'human_form_defenses_flat', 'aggression_gain_flat', 'discipline_gain_flat',
@@ -176,27 +177,57 @@ STATS.add(
     bonus=True,
 )
 
-# rolled by market affixes and handled in items/marketEffects.py
-STATS.add(
-    'armour_increase_low_hp', 'evasion_increase_low_hp', 'energy_shield_increase_low_hp', 'speed_increase_low_hp',
-    'resistance_increase_low_hp', 'healing_magnitude_low_hp', 'crit_multi_full_hp', 'resistance_per_status_effect',
-    'damage_reduction_per_status_effect', 'evasion_increase_until_hit',
-    'secondary_armour', 'secondary_evasion', 'secondary_energy_shield',
-    'siphon_damage_on_kill', 'siphon_health_on_kill', 'siphon_speed_on_kill', 'siphon_crit_chance_on_kill',
-    'siphon_crit_damage_on_kill', 'chance_to_cleanse_on_kill', 'chance_to_cleanse_on_turn_start',
-    'block_chance_gain_on_damage_taken', 'stamina_refund_on_block', 'chance_to_reflect_status_on_block',
-    'chance_to_deal_double_damage', 'damage_increase_vs_bleeding', 'damage_increase_vs_burning',
-    'damage_increase_vs_poisoned', 'damage_increase_vs_cursed', 'damage_increase_vs_full_hp',
-    'damage_increase_per_enemy_status_effect', 'damage_after_blocking', 'chance_to_apply_random_status',
-    'first_hit_damage_reduction', 'chance_to_ignore_resistance', 'crit_chance_vs_debuffed', 'chance_to_reflect_debuff',
-    'stamina_cost_reduction_high_stamina', 'consumable_effect_increase', 'shield_generation_effect_increase',
-    'slow_magnitude_reduction',
-)
+# rolled by market affixes and handled in items/marketEffects.py. the phrase is how each reads on an item
+_MARKET_PHRASES = {
+    'armour_increase_low_hp': '{value}% Increased Armour while below 50% Health',
+    'evasion_increase_low_hp': '{value}% Increased Evasion while below 50% Health',
+    'energy_shield_increase_low_hp': '{value}% Increased Energy Shield while below 50% Health',
+    'speed_increase_low_hp': 'Gain {value}% of your Base Speed while below 50% Health',
+    'resistance_increase_low_hp': '+{value}% to All Resistances while below 50% Health',
+    'healing_magnitude_low_hp': '{value}% Increased Healing Magnitude while below 50% Health',
+    'crit_multi_full_hp': '+{value}% Critical Multiplier while at Full Health',
+    'resistance_per_status_effect': '+{value}% to All Resistances per Negative Status Effect on you',
+    'damage_reduction_per_status_effect': '{value}% Less Damage Taken per Negative Status Effect on you',
+    'evasion_increase_until_hit': '{value}% Increased Evasion until you are first hit in a combat',
+    'secondary_armour': 'Gain {value}% of this item\'s Base Defence as extra Armour',
+    'secondary_evasion': 'Gain {value}% of this item\'s Base Defence as extra Evasion',
+    'secondary_energy_shield': 'Gain {value}% of this item\'s Base Defence as extra Energy Shield',
+    'siphon_damage_on_kill': 'Gain {value}% of a slain enemy\'s Base Damage as Added Damage until the fight ends',
+    'siphon_health_on_kill': 'Heal {value}% of a slain enemy\'s Maximum Health on kill',
+    'siphon_speed_on_kill': 'Gain {value}% of a slain enemy\'s Speed until the fight ends (up to your own Base Speed)',
+    'siphon_crit_chance_on_kill': 'Each kill grants a tenth of {value}% Critical Chance until the fight ends (up to 10 kills)',
+    'siphon_crit_damage_on_kill': 'Each kill grants a tenth of {value}% Critical Multiplier until the fight ends (up to 10 kills)',
+    'chance_to_cleanse_on_kill': '{value}% Chance to Cleanse a Negative Status Effect on kill',
+    'chance_to_cleanse_on_turn_start': '{value}% Chance to Cleanse a Negative Status Effect at the start of your turn',
+    'block_chance_gain_on_damage_taken': 'Gain {value}% Block Chance each time you take damage, lost when you block',
+    'stamina_refund_on_block': 'Blocking refunds {value}% of the Stamina you spent that turn',
+    'chance_to_reflect_status_on_block': '{value}% Chance to reflect a Negative Status Effect back at the attacker when you block',
+    'chance_to_deal_double_damage': '{value}% Chance to Deal Double Damage',
+    'damage_increase_vs_bleeding': '{value}% Increased Damage against Bleeding enemies',
+    'damage_increase_vs_burning': '{value}% Increased Damage against Burning enemies',
+    'damage_increase_vs_poisoned': '{value}% Increased Damage against Poisoned enemies',
+    'damage_increase_vs_cursed': '{value}% Increased Damage against Cursed enemies',
+    'damage_increase_vs_full_hp': '{value}% Increased Damage against enemies at Full Health',
+    'damage_increase_per_enemy_status_effect': '{value}% Increased Damage per Negative Status Effect on the enemy',
+    'damage_after_blocking': '{value}% Increased Damage on your next hit after blocking',
+    'chance_to_apply_random_status': '{value}% Chance to apply a random Status Effect on hit',
+    'first_hit_damage_reduction': '{value}% Less Damage Taken from the first hit each combat',
+    'chance_to_ignore_resistance': '{value}% Chance for your hits to ignore enemy Resistances',
+    'crit_chance_vs_debuffed': '+{value}% Critical Chance against enemies with a Negative Status Effect',
+    'chance_to_reflect_debuff': '{value}% Chance to reflect Negative Status Effects back at the attacker',
+    'stamina_cost_reduction_high_stamina': '{value}% Reduced Stamina Costs while above 50% Stamina',
+    'consumable_effect_increase': '{value}% Increased Effect of Consumables',
+    'shield_generation_effect_increase': '{value}% Increased effect of Shield Generation',
+    'slow_magnitude_reduction': 'Slows applied to you are {value}% weaker',
+}
+STATS.add('less_damage_taken', bonus=True, phrase='{value}% Less Damage Taken')
+for _key, _phrase in _MARKET_PHRASES.items():
+    STATS.add(_key, phrase=_phrase)
 
 # stats an entity's Permanent and Temporary blocks can be adjusted by, on top of damage type resistances
 ADJUSTABLE_STATS = (
     'speed', 'crit_chance', 'crit_multi', 'stun_avoidance', 'crit_resistance', 'resistance_penetration', 'chance_to_block',
-    'enemy_quantity', 'healing_magnitude', 'ailment_avoidance', 'lifesteal', 'damage_reduction', 'increased_defenses',
+    'enemy_rarity', 'healing_magnitude', 'ailment_avoidance', 'lifesteal', 'damage_reduction', 'increased_defenses',
     'chance_to_bleed', 'chance_to_multihit', 'chance_to_apply_vulnerable', 'chance_to_apply_exposed', 'chance_to_stun',
     'added_multihits', 'hp_regen', 'stamina_regen', 'added_damage', 'increased_damage', 'increased_health', 'added_health', 'thorns',
     'execute_threshold', 'less_damage_taken', 'added_armour', 'added_evasion', 'added_energy_shield', 'increased_armour',

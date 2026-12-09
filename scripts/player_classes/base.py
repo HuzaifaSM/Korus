@@ -207,7 +207,7 @@ class Player(Entity):
         difficulty = getActiveDifficulty()
         self._stats['Bonuses']['item_rarity'] += difficulty.getLootRarityBonus()
         self._stats['Bonuses']['item_quantity'] += difficulty.getLootQuantityBonus()
-        self._stats['Bonuses']['enemy_quantity'] += difficulty.getEnemyQuantityBonus()
+        self._stats['Bonuses']['enemy_rarity'] += difficulty.getEnemyRarityBonus()
 
     def _applyStatDelta(self, delta: dict, sign: int = 1, source: str = None):
         """Applies a table of stat changes. With a source, entries for Permanent stat block go onto ModifierStack under source instead.
@@ -425,10 +425,10 @@ class Player(Entity):
                 self._equipmentStorage.append(old)
 
         # Equip new item and remove from storage
-        self._equipmentStorage.pop(storageIndex)
-        self.equip(equipment, slot=targetSlot)
-        printSuccess(f"Equipped {equipment.name}!")
-        pause()
+        if self.equip(equipment, slot=targetSlot):
+            self._equipmentStorage.pop(storageIndex)
+            printSuccess(f"Equipped {equipment.name}!")
+            pause()
 
     def unequipToStorage(self):
         equippedSlots = [(slot, equip) for slot, equip in self._equipment.items() if equip]

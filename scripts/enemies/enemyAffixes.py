@@ -68,7 +68,8 @@ def rollAffix(affixType: str, enemyLevel: int, enemyRarity, excludeNames: set[st
         EnemyRarity.COMMON: 0.3,
         EnemyRarity.RARE: 0.2,
         EnemyRarity.EPIC: 0.1,
-        EnemyRarity.LEGENDARY: 0.01
+        EnemyRarity.LEGENDARY: 0.01,
+        EnemyRarity.BOSS: 0.01
     }.get(enemyRarity)
 
     if noEmpty:

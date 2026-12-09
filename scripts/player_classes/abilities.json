@@ -5503,6 +5503,1072 @@
       }
     }
   },
+  "Husk": {
+    "base": {
+      "Clobber": {
+        "name": "Clobber",
+        "category": "damage",
+        "tags": [
+          "damage",
+          "physical",
+          "strike",
+          "temper"
+        ],
+        "damage_base": 5,
+        "damage_scaling": 32,
+        "damage_type": "physical",
+        "targets": 1,
+        "effects": {
+          "self": {
+            "gain_temper": {
+              "amount": 1
+            }
+          }
+        },
+        "stamina_cost": 12,
+        "level": 1,
+        "cooldown": 1,
+        "description": "Swing a heavy, scarred limb, and let the rebound harden you.\n  - Cooldown: 1 Turn\n  - Deal 5 Damage + 32% of your base damage as Physical.\n  - Gain 1 Temper.",
+        "evolutions": {
+          "25": {
+            "damage_base": 20,
+            "damage_scaling": 52,
+            "level": 25,
+            "stamina_cost": 32,
+            "effects": {
+              "self": {
+                "gain_temper": {
+                  "amount": 1
+                }
+              }
+            },
+            "description": "Swing a heavy, scarred limb, and let the rebound harden you.\n  - Cooldown: 1 Turn\n  - Deal 20 Damage + 52% of your base damage as Physical.\n  - Gain 1 Temper."
+          },
+          "50": {
+            "damage_base": 58,
+            "damage_scaling": 76,
+            "level": 50,
+            "stamina_cost": 60,
+            "tags+": [
+              "vulnerable"
+            ],
+            "effects": {
+              "self": {
+                "gain_temper": {
+                  "amount": 2
+                }
+              },
+              "target": {
+                "vulnerable": {
+                  "turns": 2,
+                  "amount": 0.15
+                }
+              }
+            },
+            "description": "Swing a heavy, scarred limb, and let the rebound harden you.\n  - Cooldown: 1 Turn\n  - Deal 58 Damage + 76% of your base damage as Physical.\n  - 15% Vulnerable for 2 turns.\n  - Gain 2 Temper."
+          },
+          "75": {
+            "damage_base": 135,
+            "damage_scaling": 115,
+            "level": 75,
+            "stamina_cost": 100,
+            "tags+": [
+              "vulnerable",
+              "weaken"
+            ],
+            "effects": {
+              "self": {
+                "gain_temper": {
+                  "amount": 3
+                }
+              },
+              "target": {
+                "vulnerable": {
+                  "turns": 2,
+                  "amount": 0.25
+                },
+                "weaken": {
+                  "turns": 2,
+                  "amount": 0.15
+                }
+              }
+            },
+            "description": "Swing a heavy, scarred limb, and let the rebound harden you.\n  - Cooldown: 1 Turn\n  - Deal 135 Damage + 115% of your base damage as Physical.\n  - 25% Vulnerable, 15% Weaken for 2 turns.\n  - Gain 3 Temper."
+          }
+        }
+      },
+      "Scab Over": {
+        "name": "Scab Over",
+        "category": "buff",
+        "tags": [
+          "buff",
+          "heal",
+          "stoneskin",
+          "physical",
+          "temper"
+        ],
+        "heal_base": 6,
+        "heal_percent": 1,
+        "damage_type": "heal",
+        "effects": {
+          "self": {
+            "stoneskin": {
+              "turns": 2,
+              "amount": 0.06
+            },
+            "gain_temper": {
+              "amount": 2
+            }
+          }
+        },
+        "stamina_cost": 28,
+        "level": 5,
+        "cooldown": 3,
+        "description": "Let the wound close over itself, thicker than before.\n  - Cooldown: 3 Turns\n  - Heal 6 HP + 1% Max HP.\n  - 6% Damage Reduction for 2 turns.\n  - Gain 2 Temper.",
+        "evolutions": {
+          "30": {
+            "heal_base": 20,
+            "heal_percent": 2,
+            "level": 30,
+            "stamina_cost": 55,
+            "tags+": [
+              "regeneration"
+            ],
+            "effects": {
+              "self": {
+                "stoneskin": {
+                  "turns": 2,
+                  "amount": 0.08
+                },
+                "gain_temper": {
+                  "amount": 3
+                },
+                "regeneration": {
+                  "turns": 2,
+                  "amount_flat": 8,
+                  "amount_percent": 1
+                }
+              }
+            },
+            "description": "Let the wound close over itself, thicker than before.\n  - Cooldown: 3 Turns\n  - Heal 20 HP + 2% Max HP.\n  - 8% Damage Reduction for 2 turns.\n  - 8 HP + 1% Max HP Regen for 2 turns.\n  - Gain 3 Temper."
+          },
+          "55": {
+            "heal_base": 50,
+            "heal_percent": 4,
+            "level": 55,
+            "stamina_cost": 95,
+            "effects": {
+              "self": {
+                "stoneskin": {
+                  "turns": 3,
+                  "amount": 0.1
+                },
+                "gain_temper": {
+                  "amount": 4
+                },
+                "regeneration": {
+                  "turns": 3,
+                  "amount_flat": 20,
+                  "amount_percent": 2
+                }
+              }
+            },
+            "description": "Let the wound close over itself, thicker than before.\n  - Cooldown: 3 Turns\n  - Heal 50 HP + 4% Max HP.\n  - 10% Damage Reduction for 3 turns.\n  - 20 HP + 2% Max HP Regen for 3 turns.\n  - Gain 4 Temper."
+          },
+          "80": {
+            "heal_base": 100,
+            "heal_percent": 6,
+            "level": 80,
+            "stamina_cost": 150,
+            "effects": {
+              "self": {
+                "stoneskin": {
+                  "turns": 3,
+                  "amount": 0.13
+                },
+                "gain_temper": {
+                  "amount": 6
+                },
+                "regeneration": {
+                  "turns": 3,
+                  "amount_flat": 35,
+                  "amount_percent": 3
+                }
+              }
+            },
+            "description": "Let the wound close over itself, thicker than before.\n  - Cooldown: 3 Turns\n  - Heal 100 HP + 6% Max HP.\n  - 13% Damage Reduction for 3 turns.\n  - 35 HP + 3% Max HP Regen for 3 turns.\n  - Gain 6 Temper."
+          }
+        }
+      },
+      "Grind Down": {
+        "name": "Grind Down",
+        "category": "damage",
+        "tags": [
+          "damage",
+          "physical",
+          "strike",
+          "debuff",
+          "weaken",
+          "vulnerable",
+          "temper"
+        ],
+        "damage_base": 14,
+        "damage_scaling": 36,
+        "damage_type": "physical",
+        "targets": 1,
+        "resources": {
+          "required": {
+            "temper": 2
+          }
+        },
+        "effects": {
+          "target": {
+            "weaken": {
+              "turns": 2,
+              "amount": 0.1
+            },
+            "vulnerable": {
+              "turns": 2,
+              "amount": 0.1
+            }
+          }
+        },
+        "stamina_cost": 36,
+        "level": 10,
+        "cooldown": 3,
+        "description": "Spend what you have built up, grinding them down.\n  - Cooldown: 3 Turns\n  - Deal 14 Damage + 36% of your base damage as Physical.\n  - 10% Weaken, 10% Vulnerable for 2 turns.\n  - Requires 2 Temper to use, and spends it.",
+        "evolutions": {
+          "35": {
+            "damage_base": 48,
+            "damage_scaling": 62,
+            "level": 35,
+            "stamina_cost": 66,
+            "resources": {
+              "required": {
+                "temper": 3
+              }
+            },
+            "effects": {
+              "target": {
+                "weaken": {
+                  "turns": 2,
+                  "amount": 0.15
+                },
+                "vulnerable": {
+                  "turns": 2,
+                  "amount": 0.15
+                }
+              }
+            },
+            "description": "Spend what you have built up, grinding them down.\n  - Cooldown: 3 Turns\n  - Deal 48 Damage + 62% of your base damage as Physical.\n  - 15% Weaken, 15% Vulnerable for 2 turns.\n  - Requires 3 Temper to use, and spends it."
+          },
+          "60": {
+            "damage_base": 105,
+            "damage_scaling": 92,
+            "level": 60,
+            "stamina_cost": 115,
+            "resources": {
+              "required": {
+                "temper": 4
+              }
+            },
+            "tags+": [
+              "physical_exposure"
+            ],
+            "effects": {
+              "target": {
+                "weaken": {
+                  "turns": 2,
+                  "amount": 0.2
+                },
+                "vulnerable": {
+                  "turns": 2,
+                  "amount": 0.25
+                },
+                "physical_exposure": {
+                  "turns": 2,
+                  "amount": 10
+                }
+              }
+            },
+            "description": "Spend what you have built up, grinding them down.\n  - Cooldown: 3 Turns\n  - Deal 105 Damage + 92% of your base damage as Physical.\n  - 20% Weaken, 25% Vulnerable for 2 turns.\n  - 10% Physical Exposure for 2 turns.\n  - Requires 4 Temper to use, and spends it."
+          },
+          "85": {
+            "damage_base": 190,
+            "damage_scaling": 130,
+            "level": 85,
+            "stamina_cost": 190,
+            "resources": {
+              "required": {
+                "temper": 5
+              }
+            },
+            "effects": {
+              "target": {
+                "weaken": {
+                  "turns": 3,
+                  "amount": 0.3
+                },
+                "vulnerable": {
+                  "turns": 3,
+                  "amount": 0.35
+                },
+                "physical_exposure": {
+                  "turns": 3,
+                  "amount": 15
+                }
+              }
+            },
+            "description": "Spend what you have built up, grinding them down.\n  - Cooldown: 3 Turns\n  - Deal 190 Damage + 130% of your base damage as Physical.\n  - 30% Weaken, 35% Vulnerable for 3 turns.\n  - 15% Physical Exposure for 3 turns.\n  - Requires 5 Temper to use, and spends it."
+          }
+        }
+      },
+      "Scarify": {
+        "name": "Scarify",
+        "category": "buff",
+        "tags": [
+          "buff",
+          "physical",
+          "health_cost",
+          "temper"
+        ],
+        "damage_type": "heal",
+        "resources": {
+          "required": {
+            "health": {
+              "amount": 0.08,
+              "damage_type": "physical"
+            }
+          }
+        },
+        "effects": {
+          "self": {
+            "gain_temper": {
+              "amount": 3,
+              "per_missing_section": 1
+            }
+          }
+        },
+        "stamina_cost": 25,
+        "level": 15,
+        "cooldown": 4,
+        "description": "Cut yourself open and let the scar tissue come in angry.\n  - Cooldown: 4 Turns\n  - Costs 8% of your Max HP. This cannot kill you, or take more than a Health Section.\n  - Gain 3 Temper + 1 per missing Health Section.",
+        "evolutions": {
+          "40": {
+            "level": 40,
+            "stamina_cost": 45,
+            "resources": {
+              "required": {
+                "health": {
+                  "amount": 0.08,
+                  "damage_type": "physical"
+                }
+              }
+            },
+            "tags+": [
+              "haste"
+            ],
+            "effects": {
+              "self": {
+                "gain_temper": {
+                  "amount": 4,
+                  "per_missing_section": 1
+                },
+                "haste": {
+                  "turns": 2,
+                  "speed": 0.1,
+                  "damage": 1.1
+                }
+              }
+            },
+            "description": "Cut yourself open and let the scar tissue come in angry.\n  - Cooldown: 4 Turns\n  - Costs 8% of your Max HP. This cannot kill you, or take more than a Health Section.\n  - Gain 4 Temper + 1 per missing Health Section.\n  - Haste: +0.1 Speed, +10% Damage for 2 turns."
+          },
+          "65": {
+            "level": 65,
+            "stamina_cost": 80,
+            "resources": {
+              "required": {
+                "health": {
+                  "amount": 0.07,
+                  "damage_type": "physical"
+                }
+              }
+            },
+            "tags+": [
+              "stoneskin"
+            ],
+            "effects": {
+              "self": {
+                "gain_temper": {
+                  "amount": 5,
+                  "per_missing_section": 2
+                },
+                "haste": {
+                  "turns": 2,
+                  "speed": 0.15,
+                  "damage": 1.2
+                },
+                "stoneskin": {
+                  "turns": 2,
+                  "amount": 0.08
+                }
+              }
+            },
+            "description": "Cut yourself open and let the scar tissue come in angry.\n  - Cooldown: 4 Turns\n  - Costs 7% of your Max HP. This cannot kill you, or take more than a Health Section.\n  - Gain 5 Temper + 2 per missing Health Section.\n  - Haste: +0.15 Speed, +20% Damage for 2 turns.\n  - 8% Damage Reduction for 2 turns."
+          },
+          "90": {
+            "level": 90,
+            "stamina_cost": 130,
+            "resources": {
+              "required": {
+                "health": {
+                  "amount": 0.06,
+                  "damage_type": "physical"
+                }
+              }
+            },
+            "effects": {
+              "self": {
+                "gain_temper": {
+                  "amount": 7,
+                  "per_missing_section": 2
+                },
+                "haste": {
+                  "turns": 3,
+                  "speed": 0.2,
+                  "damage": 1.25
+                },
+                "stoneskin": {
+                  "turns": 3,
+                  "amount": 0.1
+                }
+              }
+            },
+            "description": "Cut yourself open and let the scar tissue come in angry.\n  - Cooldown: 4 Turns\n  - Costs 6% of your Max HP. This cannot kill you, or take more than a Health Section.\n  - Gain 7 Temper + 2 per missing Health Section.\n  - Haste: +0.2 Speed, +25% Damage for 3 turns.\n  - 10% Damage Reduction for 3 turns."
+          }
+        }
+      },
+      "Flay": {
+        "name": "Flay",
+        "category": "damage",
+        "tags": [
+          "damage",
+          "physical",
+          "strike",
+          "bleed",
+          "dot",
+          "temper"
+        ],
+        "damage_base": 40,
+        "damage_scaling": 54,
+        "damage_type": "physical",
+        "targets": 1,
+        "resources": {
+          "required": {
+            "temper": 5
+          }
+        },
+        "effects": {
+          "target": {
+            "bleed": {
+              "stacks": 2
+            }
+          }
+        },
+        "stamina_cost": 52,
+        "level": 20,
+        "cooldown": 3,
+        "description": "Tear the whole of what you've built into one terrible stroke.\n  - Cooldown: 3 Turns\n  - Deal 40 Damage + 54% of your base damage as Physical.\n  - 2 Bleed.\n  - Requires 5 Temper to use, and spends it.",
+        "evolutions": {
+          "45": {
+            "damage_base": 90,
+            "damage_scaling": 82,
+            "level": 45,
+            "stamina_cost": 90,
+            "resources": {
+              "required": {
+                "temper": 6
+              }
+            },
+            "effects": {
+              "target": {
+                "bleed": {
+                  "stacks": 3
+                }
+              }
+            },
+            "description": "Tear the whole of what you've built into one terrible stroke.\n  - Cooldown: 3 Turns\n  - Deal 90 Damage + 82% of your base damage as Physical.\n  - 3 Bleed.\n  - Requires 6 Temper to use, and spends it."
+          },
+          "70": {
+            "damage_base": 155,
+            "damage_scaling": 115,
+            "level": 70,
+            "stamina_cost": 150,
+            "resources": {
+              "required": {
+                "temper": 8
+              }
+            },
+            "tags+": [
+              "vulnerable",
+              "onKill"
+            ],
+            "effects": {
+              "target": {
+                "bleed": {
+                  "stacks": 4
+                },
+                "vulnerable": {
+                  "turns": 2,
+                  "amount": 0.2
+                }
+              },
+              "onKill": {
+                "heal": {
+                  "percent": 0.03
+                }
+              }
+            },
+            "description": "Tear the whole of what you've built into one terrible stroke.\n  - Cooldown: 3 Turns\n  - Deal 155 Damage + 115% of your base damage as Physical.\n  - 4 Bleed. 20% Vulnerable for 2 turns.\n  - On Kill: Heal 3% Max HP.\n  - Requires 8 Temper to use, and spends it."
+          },
+          "95": {
+            "damage_base": 230,
+            "damage_scaling": 150,
+            "level": 95,
+            "stamina_cost": 230,
+            "resources": {
+              "required": {
+                "temper": 10
+              }
+            },
+            "effects": {
+              "target": {
+                "bleed": {
+                  "stacks": 6
+                },
+                "vulnerable": {
+                  "turns": 2,
+                  "amount": 0.3
+                }
+              },
+              "onKill": {
+                "heal": {
+                  "percent": 0.05
+                }
+              }
+            },
+            "description": "Tear the whole of what you've built into one terrible stroke.\n  - Cooldown: 3 Turns\n  - Deal 230 Damage + 150% of your base damage as Physical.\n  - 6 Bleed. 30% Vulnerable for 2 turns.\n  - On Kill: Heal 5% Max HP.\n  - Requires 10 Temper to use, and spends it."
+          }
+        }
+      }
+    },
+    "Carapace": {
+      "Scab Over": {
+        "effects+": {
+          "self": {
+            "gain_plated": {
+              "stacks": 1
+            }
+          }
+        },
+        "tags+": [
+          "plated"
+        ],
+        "description+": "[asc_carapace]Carapace: Also gain 1 Plated.[/asc_carapace]"
+      },
+      "Bristle": {
+        "name": "Bristle",
+        "category": "buff",
+        "tags": [
+          "buff",
+          "stoneskin",
+          "barb",
+          "plated",
+          "aoe",
+          "physical"
+        ],
+        "damage_type": "heal",
+        "targets": 1,
+        "effects": {
+          "self": {
+            "gain_plated": {
+              "stacks": 1
+            },
+            "apply_barbs_all": {
+              "amount": 2
+            },
+            "stoneskin": {
+              "turns": 2,
+              "amount": 0.1
+            }
+          }
+        },
+        "stamina_cost": 45,
+        "level": 20,
+        "cooldown": 4,
+        "description": "Raise every spine you own, and dare them to come closer.\n  - Cooldown: 4 Turns\n  - Gain 1 Plated.\n  - Apply 2 Barbs to all enemies.\n  - 10% Damage Reduction for 2 turns.",
+        "evolutions": {
+          "45": {
+            "level": 45,
+            "stamina_cost": 80,
+            "effects": {
+              "self": {
+                "gain_plated": {
+                  "stacks": 1
+                },
+                "apply_barbs_all": {
+                  "amount": 3
+                },
+                "stoneskin": {
+                  "turns": 2,
+                  "amount": 0.12
+                }
+              }
+            },
+            "description": "Raise every spine you own, and dare them to come closer.\n  - Cooldown: 4 Turns\n  - Gain 1 Plated.\n  - Apply 3 Barbs to all enemies.\n  - 12% Damage Reduction for 2 turns."
+          },
+          "70": {
+            "level": 70,
+            "stamina_cost": 140,
+            "effects": {
+              "self": {
+                "gain_plated": {
+                  "stacks": 2
+                },
+                "apply_barbs_all": {
+                  "amount": 4
+                },
+                "stoneskin": {
+                  "turns": 3,
+                  "amount": 0.15
+                }
+              }
+            },
+            "description": "Raise every spine you own, and dare them to come closer.\n  - Cooldown: 4 Turns\n  - Gain 2 Plated.\n  - Apply 4 Barbs to all enemies.\n  - 15% Damage Reduction for 3 turns."
+          },
+          "95": {
+            "level": 95,
+            "stamina_cost": 220,
+            "effects": {
+              "self": {
+                "gain_plated": {
+                  "stacks": 2
+                },
+                "apply_barbs_all": {
+                  "amount": 6
+                },
+                "stoneskin": {
+                  "turns": 3,
+                  "amount": 0.2
+                }
+              }
+            },
+            "description": "Raise every spine you own, and dare them to come closer.\n  - Cooldown: 4 Turns\n  - Gain 2 Plated.\n  - Apply 6 Barbs to all enemies.\n  - 20% Damage Reduction for 3 turns."
+          }
+        }
+      }
+    },
+    "Ironhide": {
+      "Clobber": {
+        "effects+": {
+          "self": {
+            "armour_as_damage": {
+              "percent": 3
+            }
+          }
+        },
+        "description+": "[asc_ironhide]Ironhide: Also gain 3% of your Armour Rating as added Physical Damage.[/asc_ironhide]"
+      },
+      "Armoured Charge": {
+        "name": "Armoured Charge",
+        "category": "damage",
+        "tags": [
+          "damage",
+          "physical",
+          "strike",
+          "temper",
+          "shield_generation"
+        ],
+        "damage_base": 32,
+        "damage_scaling": 40,
+        "damage_type": "physical",
+        "targets": 1,
+        "effects": {
+          "self": {
+            "armour_as_damage": {
+              "percent": 8
+            },
+            "ironhide_rider": {
+              "steeled_shield": 0.06,
+              "engorged_heal": 0.03,
+              "melded_temper": 2
+            }
+          }
+        },
+        "stamina_cost": 50,
+        "level": 20,
+        "cooldown": 3,
+        "description": "Put your whole weight and every plate of it behind a single charge.\n  - Cooldown: 3 Turns\n  - Deal 32 Damage + 40% of your base damage as Physical.\n  - Gain 8% of your Armour Rating as added Physical Damage.\n  - Steeled: Gain Shield equal to 6% Max HP. Engorged: Heal 3% Max HP. Melded: Gain 2 Temper.",
+        "evolutions": {
+          "45": {
+            "damage_base": 80,
+            "damage_scaling": 70,
+            "level": 45,
+            "stamina_cost": 80,
+            "effects": {
+              "self": {
+                "armour_as_damage": {
+                  "percent": 12
+                },
+                "ironhide_rider": {
+                  "steeled_shield": 0.08,
+                  "engorged_heal": 0.04,
+                  "melded_temper": 3
+                }
+              }
+            },
+            "description": "Put your whole weight and every plate of it behind a single charge.\n  - Cooldown: 3 Turns\n  - Deal 80 Damage + 70% of your base damage as Physical.\n  - Gain 12% of your Armour Rating as added Physical Damage.\n  - Steeled: Gain Shield equal to 8% Max HP. Engorged: Heal 4% Max HP. Melded: Gain 3 Temper."
+          },
+          "70": {
+            "damage_base": 150,
+            "damage_scaling": 105,
+            "level": 70,
+            "stamina_cost": 140,
+            "effects": {
+              "self": {
+                "armour_as_damage": {
+                  "percent": 16
+                },
+                "ironhide_rider": {
+                  "steeled_shield": 0.1,
+                  "engorged_heal": 0.05,
+                  "melded_temper": 4
+                }
+              }
+            },
+            "description": "Put your whole weight and every plate of it behind a single charge.\n  - Cooldown: 3 Turns\n  - Deal 150 Damage + 105% of your base damage as Physical.\n  - Gain 16% of your Armour Rating as added Physical Damage.\n  - Steeled: Gain Shield equal to 10% Max HP. Engorged: Heal 5% Max HP. Melded: Gain 4 Temper."
+          },
+          "95": {
+            "damage_base": 230,
+            "damage_scaling": 140,
+            "level": 95,
+            "stamina_cost": 220,
+            "effects": {
+              "self": {
+                "armour_as_damage": {
+                  "percent": 22
+                },
+                "ironhide_rider": {
+                  "steeled_shield": 0.12,
+                  "engorged_heal": 0.06,
+                  "melded_temper": 5
+                }
+              }
+            },
+            "description": "Put your whole weight and every plate of it behind a single charge.\n  - Cooldown: 3 Turns\n  - Deal 230 Damage + 140% of your base damage as Physical.\n  - Gain 22% of your Armour Rating as added Physical Damage.\n  - Steeled: Gain Shield equal to 12% Max HP. Engorged: Heal 6% Max HP. Melded: Gain 5 Temper."
+          }
+        }
+      }
+    },
+    "Chrysalis": {
+      "Scarify": {
+        "effects+": {
+          "self": {
+            "gain_temper": {
+              "amount+": 2
+            }
+          }
+        },
+        "description+": "[asc_chrysalis]Chrysalis: Gain 2 additional Temper.[/asc_chrysalis]"
+      },
+      "Moult": {
+        "name": "Moult",
+        "category": "buff",
+        "tags": [
+          "buff",
+          "regeneration",
+          "physical",
+          "temper"
+        ],
+        "damage_type": "heal",
+        "effects": {
+          "self": {
+            "gain_temper": {
+              "per_full_section": 2
+            },
+            "regeneration": {
+              "turns": 2,
+              "amount_flat": 0,
+              "amount_percent": 2
+            }
+          }
+        },
+        "stamina_cost": 40,
+        "level": 20,
+        "cooldown": 5,
+        "description": "Shed what you were this turn for the shape you need next.\n  - Cooldown: 5 Turns\n  - Gain 2 Temper per full Health Section.\n  - 2% Max HP Regen for 2 turns.",
+        "evolutions": {
+          "45": {
+            "level": 45,
+            "stamina_cost": 75,
+            "effects": {
+              "self": {
+                "gain_temper": {
+                  "per_full_section": 3
+                },
+                "regeneration": {
+                  "turns": 3,
+                  "amount_flat": 0,
+                  "amount_percent": 3
+                }
+              }
+            },
+            "description": "Shed what you were this turn for the shape you need next.\n  - Cooldown: 5 Turns\n  - Gain 3 Temper per full Health Section.\n  - 3% Max HP Regen for 3 turns."
+          },
+          "70": {
+            "level": 70,
+            "stamina_cost": 130,
+            "effects": {
+              "self": {
+                "gain_temper": {
+                  "per_full_section": 4
+                },
+                "regeneration": {
+                  "turns": 3,
+                  "amount_flat": 0,
+                  "amount_percent": 4
+                }
+              }
+            },
+            "description": "Shed what you were this turn for the shape you need next.\n  - Cooldown: 5 Turns\n  - Gain 4 Temper per full Health Section.\n  - 4% Max HP Regen for 3 turns."
+          },
+          "95": {
+            "level": 95,
+            "stamina_cost": 200,
+            "effects": {
+              "self": {
+                "gain_temper": {
+                  "per_full_section": 5
+                },
+                "regeneration": {
+                  "turns": 4,
+                  "amount_flat": 0,
+                  "amount_percent": 5
+                }
+              }
+            },
+            "description": "Shed what you were this turn for the shape you need next.\n  - Cooldown: 5 Turns\n  - Gain 5 Temper per full Health Section.\n  - 5% Max HP Regen for 4 turns."
+          }
+        }
+      }
+    },
+    "Molt": {
+      "Scarify": {
+        "effects+": {
+          "self": {
+            "gain_skin": {
+              "stacks": 1
+            }
+          }
+        },
+        "tags+": [
+          "skin"
+        ],
+        "description+": "[asc_molt]Molt: Also gain 1 Skin.[/asc_molt]"
+      },
+      "Slough": {
+        "name": "Slough",
+        "category": "buff",
+        "tags": [
+          "buff",
+          "heal",
+          "physical",
+          "temper",
+          "skin"
+        ],
+        "heal_base": 0,
+        "heal_percent": 10,
+        "damage_type": "heal",
+        "resources": {
+          "required": {
+            "skin": 3
+          }
+        },
+        "effects": {
+          "self": {
+            "gain_temper": {
+              "amount": 3
+            }
+          }
+        },
+        "stamina_cost": 30,
+        "level": 20,
+        "cooldown": 4,
+        "description": "Slough off the skin you have outgrown, and what is under it is stronger.\n  - Cooldown: 4 Turns\n  - Spend 3 Skin.\n  - Heal 10% Max HP.\n  - Gain 3 Temper.",
+        "evolutions": {
+          "45": {
+            "heal_percent": 14,
+            "level": 45,
+            "stamina_cost": 55,
+            "resources": {
+              "required": {
+                "skin": 3
+              }
+            },
+            "effects": {
+              "self": {
+                "gain_temper": {
+                  "amount": 4
+                }
+              }
+            },
+            "description": "Slough off the skin you have outgrown, and what is under it is stronger.\n  - Cooldown: 4 Turns\n  - Spend 3 Skin.\n  - Heal 14% Max HP.\n  - Gain 4 Temper."
+          },
+          "70": {
+            "heal_percent": 20,
+            "level": 70,
+            "stamina_cost": 100,
+            "resources": {
+              "required": {
+                "skin": 4
+              }
+            },
+            "effects": {
+              "self": {
+                "gain_temper": {
+                  "amount": 6
+                }
+              }
+            },
+            "description": "Slough off the skin you have outgrown, and what is under it is stronger.\n  - Cooldown: 4 Turns\n  - Spend 4 Skin.\n  - Heal 20% Max HP.\n  - Gain 6 Temper."
+          },
+          "95": {
+            "heal_percent": 28,
+            "level": 95,
+            "stamina_cost": 160,
+            "resources": {
+              "required": {
+                "skin": 4
+              }
+            },
+            "effects": {
+              "self": {
+                "gain_temper": {
+                  "amount": 8
+                }
+              }
+            },
+            "description": "Slough off the skin you have outgrown, and what is under it is stronger.\n  - Cooldown: 4 Turns\n  - Spend 4 Skin.\n  - Heal 28% Max HP.\n  - Gain 8 Temper."
+          }
+        }
+      }
+    },
+    "Exuviae": {
+      "Flay": {
+        "effects+": {
+          "onKill": {
+            "heal": {
+              "percent": 0.05
+            }
+          }
+        },
+        "tags+": [
+          "onKill"
+        ],
+        "description+": "[asc_exuviae]Exuviae: On Kill, heal 5% Max HP.[/asc_exuviae]"
+      },
+      "Hollow Out": {
+        "name": "Hollow Out",
+        "category": "damage",
+        "tags": [
+          "damage",
+          "aoe",
+          "physical",
+          "temper",
+          "heal"
+        ],
+        "damage_base": 18,
+        "damage_scaling": 30,
+        "damage_type": "physical",
+        "targets": "all",
+        "resources": {
+          "required": {
+            "temper": 3
+          }
+        },
+        "effects": {
+          "self": {
+            "heal_per_target_hit": {
+              "percent": 0.04
+            }
+          }
+        },
+        "stamina_cost": 55,
+        "level": 20,
+        "cooldown": 4,
+        "description": "Empty yourself into them. They take it all, and you take something back.\n  - Cooldown: 4 Turns\n  - Deal 18 Damage + 30% of your base damage as Physical to all enemies.\n  - Heal 4% Max HP for every enemy hit.\n  - Requires 3 Temper to use, and spends it.",
+        "evolutions": {
+          "45": {
+            "damage_base": 55,
+            "damage_scaling": 50,
+            "level": 45,
+            "stamina_cost": 95,
+            "resources": {
+              "required": {
+                "temper": 4
+              }
+            },
+            "effects": {
+              "self": {
+                "heal_per_target_hit": {
+                  "percent": 0.05
+                }
+              }
+            },
+            "description": "Empty yourself into them. They take it all, and you take something back.\n  - Cooldown: 4 Turns\n  - Deal 55 Damage + 50% of your base damage as Physical to all enemies.\n  - Heal 5% Max HP for every enemy hit.\n  - Requires 4 Temper to use, and spends it."
+          },
+          "70": {
+            "damage_base": 110,
+            "damage_scaling": 75,
+            "level": 70,
+            "stamina_cost": 160,
+            "resources": {
+              "required": {
+                "temper": 5
+              }
+            },
+            "effects": {
+              "self": {
+                "heal_per_target_hit": {
+                  "percent": 0.06
+                }
+              }
+            },
+            "description": "Empty yourself into them. They take it all, and you take something back.\n  - Cooldown: 4 Turns\n  - Deal 110 Damage + 75% of your base damage as Physical to all enemies.\n  - Heal 6% Max HP for every enemy hit.\n  - Requires 5 Temper to use, and spends it."
+          },
+          "95": {
+            "damage_base": 190,
+            "damage_scaling": 105,
+            "level": 95,
+            "stamina_cost": 250,
+            "resources": {
+              "required": {
+                "temper": 6
+              }
+            },
+            "effects": {
+              "self": {
+                "heal_per_target_hit": {
+                  "percent": 0.08
+                }
+              }
+            },
+            "description": "Empty yourself into them. They take it all, and you take something back.\n  - Cooldown: 4 Turns\n  - Deal 190 Damage + 105% of your base damage as Physical to all enemies.\n  - Heal 8% Max HP for every enemy hit.\n  - Requires 6 Temper to use, and spends it."
+          }
+        }
+      }
+    }
+  },
   "Mage": {
     "base": {
       "Arcane Bolt": {

@@ -1,5 +1,5 @@
 from .base import Player
-from scripts.styles import console, clearScreen, printHeader
+from scripts.styles import clearScreen, printHeader
 from scripts.abilities import Effects
 import random
 from typing import Dict
@@ -364,8 +364,7 @@ class Cultist(Player):
                 dmgPerStack = fx.get('damage_per_stack', 0) / 100
                 stacksConsumed = self.shadow
                 self.shadow = 0
-                self._logDamage(f"{ability.name} consumes {stacksConsumed} Shadow (Umbralist)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                hit.increase(dmgPerStack * stacksConsumed, f"{ability.name} consumes {stacksConsumed} Shadow (Umbralist)")
                 bus.emit(Narration(f"[asc_umbralist]Umbralist: {ability.name} consumes {stacksConsumed} Shadow for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_umbralist]"))
 
             if self._ascendancy == 'Harbinger':
@@ -393,8 +392,7 @@ class Cultist(Player):
                 stacksConsumed = self.omen + self.heresy
                 self.omen = 0
                 self.heresy = 0
-                self._logDamage(f"{ability.name} consumes {stacksConsumed} Omen/Heresy (Doomsayer)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                hit.increase(dmgPerStack * stacksConsumed, f"{ability.name} consumes {stacksConsumed} Omen/Heresy (Doomsayer)")
                 bus.emit(Narration(f"[asc_doomsayer]Doomsayer: {ability.name} consumes {stacksConsumed} Omen/Heresy for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_doomsayer]"))
 
             if self._ascendancy == 'Ritualist' and 'consumes_devotion_faithless_for_damage' in ability.tags and (self.devotion > 0 or self.faithless > 0):
@@ -409,8 +407,7 @@ class Cultist(Player):
                 self._tempAdd('hp_regen', -(10 * self.faithless))
                 self.devotion = 0
                 self.faithless = 0
-                self._logDamage(f"{ability.name} consumes {stacksConsumed} Devotion/Faithless (Ritualist)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                hit.increase(dmgPerStack * stacksConsumed, f"{ability.name} consumes {stacksConsumed} Devotion/Faithless (Ritualist)")
                 bus.emit(Narration(f"[asc_ritualist]Ritualist: {ability.name} consumes {stacksConsumed} Devotion/Faithless for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_ritualist]"))
 
             if self._ascendancy == 'Anarchist' and 'consumes_volatility_for_damage' in ability.tags and self.volatility > 0:
@@ -418,8 +415,7 @@ class Cultist(Player):
                 dmgPerPoint = fx.get('damage_per_point', 0) / 100
                 stacksConsumed = self.volatility
                 self.volatility = 0
-                self._logDamage(f"{ability.name} consumes {stacksConsumed} Volatility (Anarchist)", percent=dmgPerPoint * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerPoint * stacksConsumed))
+                hit.increase(dmgPerPoint * stacksConsumed, f"{ability.name} consumes {stacksConsumed} Volatility (Anarchist)")
                 bus.emit(Narration(f"[asc_anarchist]Anarchist: {ability.name} consumes {stacksConsumed} Volatility for +{int(dmgPerPoint * stacksConsumed * 100)}% Damage.[/asc_anarchist]"))
 
             if self._ascendancy == 'Desecrator':
@@ -447,11 +443,10 @@ class Cultist(Player):
 
         if self.insanity >= self.maxInsanity - 2:
             extremeBonus = self._stats['Bonuses'].get('insanity_extreme_effect_increased', 0) / 100
-            extremeMulti = 2 + extremeBonus
-            self._logDamage("Insanity at Maximum", percent=extremeMulti - 1)
-            damageDealt = damageDealt * extremeMulti
+            hit.increase(0.75 + extremeBonus, "Insanity at Maximum")
             selfDamagePercent = 0.1 * (1 - self._stats['Bonuses'].get('insanity_penalty_reduction', 0) / 100)
-            selfDamage = damageDealt * selfDamagePercent
+            hit.damage = damageDealt
+            selfDamage = hit.projectedTotal() * selfDamagePercent # a tenth of the damage dealt, increases included
 
             if self._ascendancy == 'Doomsayer':
                 selfDamage /= 2 #5%
@@ -460,22 +455,19 @@ class Cultist(Player):
             self._randomiseInsanity(max = -1)
 
         elif -1 <= self.insanity <= 1:
-            self._logDamage("Insanity at 0", percent=0.75)
-            damageDealt = damageDealt * 1.75
+            hit.increase(0.5, "Insanity at 0")
             self._randomiseInsanity()
 
         elif self.insanity > 0:
-            bonus = 1 + (0.02 * self.insanity)
-            self._logDamage(f"Positive Insanity ({self.insanity})", percent=0.02 * self.insanity)
-            damageDealt = damageDealt * bonus
+            hit.increase(0.02 * self.insanity, f"Positive Insanity ({self.insanity})")
 
         if self._ascendancy == 'Umbralist' and self.shadow > 0 and damageType == 'chaos':
-            self._logDamage(f"Shadow ({self.shadow} stacks) (Umbralist)", percent=self.shadow * 0.03)
-            damageDealt = damageDealt * (1 + (self.shadow * 0.03))
+            hit.increase(self.shadow * 0.03, f"Shadow ({self.shadow} stacks) (Umbralist)", ('chaos',))
             if self.shadow == 10:
                 damageType = 'true'
                 self.shadow = 0
-                heal = damageDealt * 0.1 # Entity.heal rounds it
+                hit.damage = damageDealt
+                heal = hit.projectedTotal() * 0.1 # Entity.heal rounds it
                 self.heal(heal, reason="Umbralist (Max Shadow Lifesteal)")
 
         elif self._ascendancy == 'Harbinger':
@@ -489,15 +481,11 @@ class Cultist(Player):
 
         elif self._ascendancy == 'Doomsayer':
             if self.omen > 0 and damageType == 'chaos':
-                bonus = 1 + (self.omen * 0.02)
-                self._logDamage(f"Omen ({self.omen} stacks) (Doomsayer)", percent=self.omen * 0.02)
-                damageDealt = damageDealt * bonus
+                hit.increase(self.omen * 0.02, f"Omen ({self.omen} stacks) (Doomsayer)", ('chaos',))
 
         elif self._ascendancy == 'Ritualist':
-            if damageType == 'chaos':
-                bonus = 1 + (self.devotion * 0.08)
-                self._logDamage(f"Devotion ({self.devotion} stacks) (Ritualist)", percent=self.devotion * 0.08)
-                damageDealt = damageDealt * bonus
+            if self.devotion > 0:
+                hit.increase(self.devotion * 0.08, f"Devotion ({self.devotion} stacks) (Ritualist)", ('chaos',))
 
             if self.insanity >= 50:
                 self.gainDevotion()
@@ -505,11 +493,11 @@ class Cultist(Player):
         elif self._ascendancy == 'Anarchist':
             volatilityStacks = self.volatility // 25
             if volatilityStacks:
-                self._logDamage(f"Volatility ({self.volatility}) (Anarchist)", percent=0.1 * volatilityStacks)
-                damageDealt = damageDealt * (1 + (0.1 * volatilityStacks))
+                hit.increase(0.1 * volatilityStacks, f"Volatility ({self.volatility}) (Anarchist)")
 
             if self.volatility < self.maxVolatility:
-                vGain = int(damageDealt // 10) # volatility stays a whole number
+                hit.damage = damageDealt
+                vGain = int(hit.projectedTotal() // 10) # volatility stays a whole number
                 self.volatility = min(self.maxVolatility, self.volatility + vGain)
 
             elif self.volatility == self.maxVolatility:
@@ -517,9 +505,7 @@ class Cultist(Player):
                     self.insanity = random.choice([self.minInsanity, self.maxInsanity])
                     damage = self._maxHealth * 0.05
                     self.damage(damage, 'true', lethal=False)
-                    if damageType == 'chaos':
-                        self._logDamage("Neutral Discharge (Anarchist)", percent=0.75)
-                        damageDealt = damageDealt * 1.75
+                    hit.increase(0.75, "Neutral Discharge (Anarchist)", ('chaos',))
                 elif self.insanity > 0:
                     pass # > 0 handled in combat
                 elif self.insanity < 0:
@@ -530,10 +516,12 @@ class Cultist(Player):
                 self.volatility = 0
 
         elif self._ascendancy == 'Desecrator':
+            hit.damage = damageDealt
+            dealt = hit.projectedTotal()
             if self.insanity > 0:
-                ruin = int(damageDealt // 30) # ruin stays a whole number
+                ruin = int(dealt // 30) # ruin stays a whole number
             else:
-                ruin = int(damageDealt // 40)
+                ruin = int(dealt // 40)
             if target:
                 target = target.entity
                 target.ruin += ruin
@@ -572,9 +560,7 @@ class Cultist(Player):
             damageTaken = 0
 
         elif -1 <= self.insanity <= 1:
-            if attacker:
-                attacker._logDamage(f"{self._name}'s Insanity at 0", percent=-0.35)
-            damageTaken = damageTaken * 0.65
+            hit.increaseTaken(-0.35, f"{self._name}'s Insanity at 0")
 
             if self._ascendancy == 'Desecrator' and attacker and attacker.ruin > 0:
                 damage = attacker._maxHealth * (0.03 * attacker.ruin)
@@ -582,34 +568,25 @@ class Cultist(Player):
 
         elif self.insanity < 0:
             dr = abs(self.insanity) // 5 * 0.01
-            if attacker and dr:
-                attacker._logDamage(f"{self._name}'s Insanity below 0 (Stable)", percent=-dr)
-            damageTaken = damageTaken * (1 - dr)
+            hit.increaseTaken(-dr, f"{self._name}'s Insanity below 0 (Stable)")
 
             if self._ascendancy == 'Desecrator' and attacker:
                 if attacker.tainted or attacker.desecrated:
-                    absorb = 0.01 * damageTaken * (abs(self.insanity) // 5)
+                    hit.damage = damageTaken
+                    absorb = 0.01 * hit.projectedTotal() * (abs(self.insanity) // 5)
                     if absorb:
                         attacker._logDamage(f"{self._name}'s Desecrator Absorb (Tainted/Desecrated attacker)", flat=-absorb)
                     self.absorbedToAdd += absorb
                     damageTaken -= absorb
 
         if self._ascendancy == 'Umbralist' and self.shadow > 0:
-            if attacker:
-                attacker._logDamage(f"{self._name}'s Shadow ({self.shadow} stacks) (Umbralist)", percent=-(self.shadow * 0.01))
-            damageTaken = damageTaken * (1 - (self.shadow * 0.01))
+            hit.increaseTaken(-(self.shadow * 0.01), f"{self._name}'s Shadow ({self.shadow} stacks) (Umbralist)")
 
         elif self._ascendancy == 'Doomsayer':
-            bonus = 1 + (self.omen * 0.02) + (self.heresy * 0.01)
-            if attacker:
-                attacker._logDamage(f"{self._name}'s Omen/Heresy (Doomsayer)", percent=bonus - 1)
-            damageTaken = damageTaken * bonus
+            hit.increaseTaken((self.omen * 0.02) + (self.heresy * 0.01), f"{self._name}'s Omen/Heresy (Doomsayer)")
 
         elif self._ascendancy == 'Ritualist':
-            dr = self.faithless * 0.02
-            if attacker and dr:
-                attacker._logDamage(f"{self._name}'s Faithless ({self.faithless} stacks) (Ritualist)", percent=-dr)
-            damageTaken = damageTaken * (1 - dr)
+            hit.increaseTaken(-(self.faithless * 0.02), f"{self._name}'s Faithless ({self.faithless} stacks) (Ritualist)")
 
             if self.insanity <= -50:
                 self.gainFaithless()
@@ -617,12 +594,11 @@ class Cultist(Player):
         elif self._ascendancy == 'Anarchist':
             volatilityStacks = self.volatility // 25
             if volatilityStacks:
-                if attacker:
-                    attacker._logDamage(f"{self._name}'s Volatility ({self.volatility}) (Anarchist)", percent=0.05 * volatilityStacks)
-                damageTaken = damageTaken * (1 + (0.05 * volatilityStacks))
+                hit.increaseTaken(0.05 * volatilityStacks, f"{self._name}'s Volatility ({self.volatility}) (Anarchist)")
 
             if self.volatility < self.maxVolatility:
-                vGain = int(damageTaken // 15)
+                hit.damage = damageTaken
+                vGain = int(hit.projectedTotal() // 15)
                 self.volatility = min(self.maxVolatility, self.volatility + vGain)
 
         hit.damage = damageTaken

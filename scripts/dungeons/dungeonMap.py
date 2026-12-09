@@ -39,6 +39,17 @@ class DungeonMap(Item):
             data.get('description', "")
         )
 
+    @property
+    def displayName(self) -> str:
+        """<prefix> <name> of <suffix> (Tier <tier>)"""
+        return f"{self.name} (Tier {self.tier})"
+
+    @property
+    def styledName(self) -> str:
+        """displayName in its rarity's colour, the same way equipment names are shown"""
+        from ..styles import formatRarity
+        return formatRarity(self.displayName, self.rarity.value)
+
     def getDifficultyMultiplier(self) -> float:
         return DUNGEON_RARITY_MULTIPLIERS[self.rarity]['difficulty']
 
@@ -55,6 +66,12 @@ SECOND_NAMES = [
     'Catacombs', 'Temple', 'Depths', 'Ruins', 'Sanctuary',
     'Shrine', 'Chambers', 'Halls', 'Monastery', 'Crypt',
     'Manor', 'Estate', 'Bastion', 'Warren', 'Maze'
+]
+
+THIRD_NAMES = [
+    'the Hollow King', 'Forgotten Kings', 'Endless Night', 'the Drowned', 'Bitter Ash',
+    'Whispering Dark', 'the Last Vigil', 'Broken Oaths', 'Quiet Sorrow', 'the Pale Hunt',
+    'Rusted Chains', 'the Fallen', 'Lost Souls', 'Silent Hunger', 'the Weeping Gate'
 ]
 
 DUNGEON_MIN_ENEMY_LEVEL = 10  # nothing below this level can ever drop a map
@@ -80,7 +97,7 @@ def generateDungeonMap(enemyLevel: int, playerLevel: int) -> Optional[DungeonMap
     level = max(DUNGEON_MIN_ENEMY_LEVEL, playerLevel + random.randint(-1, 3))
     floorCount = 5 + tier  # 6 floors at tier 1, up to 10 floors at tier 5
 
-    name = f"{random.choice(FIRST_NAMES)} {random.choice(SECOND_NAMES)}"
+    name = f"{random.choice(FIRST_NAMES)} {random.choice(SECOND_NAMES)} of {random.choice(THIRD_NAMES)}"
 
     return DungeonMap(
         name=name,

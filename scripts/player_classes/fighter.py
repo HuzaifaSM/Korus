@@ -557,23 +557,20 @@ class Fighter(Player): # higher speed, lower damage, physical damage
                 elif threshold == Threshold.DEDICATED:
                     bonus = max(bonus, fx.get('dedicated_percent', 0))
             if bonus:
-                self._logDamage(f"{ability.name} (Stance Commitment Bonus)", percent=bonus / 100)
-                damageDealt = damageDealt * (1 + (bonus / 100))
+                hit.increase(bonus / 100, f"{ability.name} (Stance Commitment Bonus)")
 
         if ability and self._ascendancy == 'Dissenter' and 'consumes_impatience_finisher' in ability.tags and self.impatience > 0:
             stacksConsumed = self.impatience
             dmgPerStack = ability.effects.get('self', {}).get('consume_impatience', {}).get('damage_per_stack', 0) / 100
             self.impatience = 0
-            self._logDamage(f"{ability.name} (Consumed {stacksConsumed} Impatience)", percent=dmgPerStack * stacksConsumed)
-            damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+            hit.increase(dmgPerStack * stacksConsumed, f"{ability.name} (Consumed {stacksConsumed} Impatience)")
             bus.emit(Narration(f"[asc_dissenter]{ability.name}: Consumes {stacksConsumed} Impatience for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_dissenter]"))
 
         if ability and self._ascendancy == 'Arbiter' and 'consumes_balance_finisher' in ability.tags and self.balance > 0:
             stacksConsumed = self.balance
             dmgPerStack = ability.effects.get('self', {}).get('consume_balance', {}).get('damage_per_stack', 0) / 100
             self.balance = 0
-            self._logDamage(f"{ability.name} (Consumed {stacksConsumed} Balance)", percent=dmgPerStack * stacksConsumed)
-            damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+            hit.increase(dmgPerStack * stacksConsumed, f"{ability.name} (Consumed {stacksConsumed} Balance)")
             bus.emit(Narration(f"[asc_arbiter]{ability.name}: Consumes {stacksConsumed} Balance for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_arbiter]"))
 
         if ability and self._ascendancy == 'Transgressor' and 'rewards_sync_tier' in ability.tags:
@@ -581,24 +578,21 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             tier = self._transgressorCurrentTier()
             bonusMap = {'agg': 'agg_percent', 'disc': 'disc_percent', 'both': 'both_percent'}
             if tier and fx.get(bonusMap[tier]):
-                self._logDamage(f"{ability.name} (Sync Tier: {tier}, Transgressor)", percent=fx[bonusMap[tier]] / 100)
-                damageDealt = damageDealt * (1 + (fx[bonusMap[tier]] / 100))
+                hit.increase(fx[bonusMap[tier]] / 100, f"{ability.name} (Sync Tier: {tier}, Transgressor)")
 
         if ability and self._ascendancy == 'Triarch' and 'defense_scaling_damage' in ability.tags:
             fx = ability.effects.get('self', {}).get('defense_scaling', {})
             perHundred = fx.get('percent_per_100', 0)
             totalDefense = self.armour + self.evasion + self.energyShield
             if perHundred and totalDefense:
-                self._logDamage(f"{ability.name} (Defense Scaling, Triarch)", percent=(perHundred / 100) * (totalDefense / 100))
-                damageDealt = damageDealt * (1 + (perHundred / 100) * (totalDefense / 100))
+                hit.increase((perHundred / 100) * (totalDefense / 100), f"{ability.name} (Defense Scaling, Triarch)")
 
         if ability and self._ascendancy == 'Triarch' and 'consumes_energy_shield_finisher' in ability.tags and self.energyShield > 0:
             fx = ability.effects.get('self', {}).get('consume_es', {})
             spent = int(self.energyShield * (fx.get('percent_spent', 0) / 100))
             if spent > 0:
                 self._stats['energy_shield'] -= spent
-                self._logDamage(f"{ability.name} (Energy Shield Consumed, Triarch)", percent=(fx.get('damage_multiplier', 100) / 100) - 1)
-                damageDealt = damageDealt * (fx.get('damage_multiplier', 100) / 100)
+                hit.increase((fx.get('damage_multiplier', 100) / 100) - 1, f"{ability.name} (Energy Shield Consumed, Triarch)")
                 heal = int(spent * (fx.get('heal_percent_of_spent', 0) / 100))
                 if heal:
                     self.heal(heal, reason=f"{ability.name} (Energy Shield Consumed)")
@@ -608,22 +602,19 @@ class Fighter(Player): # higher speed, lower damage, physical damage
             fx = ability.effects.get('self', {}).get('pact_bonus', {})
             bonus = fx.get(f'{self.autarchPact}_percent', 0)
             if bonus:
-                self._logDamage(f"{ability.name} (Pact of {self.autarchPact.title()}, Autarch)", percent=bonus / 100)
-                damageDealt = damageDealt * (1 + (bonus / 100))
+                hit.increase(bonus / 100, f"{ability.name} (Pact of {self.autarchPact.title()}, Autarch)")
 
-        aggGain = 3 + int(damageDealt // (10 * (1 + self._level // 10))) + self._stats['Bonuses'].get('aggression_gain_flat', 0) # aggression stays a whole number
+        hit.damage = damageDealt
+        aggGain = 3 + int(hit.projectedTotal() // (10 * (1 + self._level // 10))) + self._stats['Bonuses'].get('aggression_gain_flat', 0) # aggression stays a whole number
         self.gainAggression(aggGain)
 
         if self.currentAggressionTreshold != Threshold.NEUTRAL and damageType == 'physical':
             if self.currentAggressionTreshold == Threshold.COMPLACENT:
-                self._logDamage("Complacent Aggression", percent=-0.3)
-                damageDealt = damageDealt * 0.7
+                hit.more(0.7, "Complacent Aggression", ('physical',)) # worded '30% Less Physical Damage Dealt'
             elif self.currentAggressionTreshold == Threshold.TRAINED:
-                self._logDamage("Trained Aggression", percent=0.2)
-                damageDealt = damageDealt * 1.2
+                hit.increase(0.2, "Trained Aggression", ('physical',))
             elif self.currentAggressionTreshold == Threshold.DEDICATED:
-                self._logDamage("Dedicated Aggression", percent=0.5)
-                damageDealt = damageDealt * 1.5
+                hit.increase(0.5, "Dedicated Aggression", ('physical',))
             elif self.currentAggressionTreshold == Threshold.ALL_IN:
                 if self.aggressionDamage:
                     self._logDamage("All-In Aggression (Bonus Damage from Crits)", flat=self.aggressionDamage)
@@ -632,24 +623,19 @@ class Fighter(Player): # higher speed, lower damage, physical damage
                     if self.impatienceAggroDamage:
                         self._logDamage("All-In Aggression (Impatience, Dissenter)", flat=self.impatienceAggroDamage)
                     damageDealt += self.impatienceAggroDamage
-                self._logDamage("All-In Aggression (Doubled Damage)", percent=1.0)
-                damageDealt *= 2
+                hit.increase(1.0, "All-In Aggression", ('physical',))
 
         if self.currentDisciplineThreshold == Threshold.ALL_IN:
             if self.disciplineDamage:
                 self._logDamage("All-In Discipline (Bonus Damage from Kills)", flat=self.disciplineDamage)
             damageDealt += self.disciplineDamage
 
-        if damageType == 'physical':
-            if self._ascendancy == 'Arbiter' and (self.balance or self.balanceAggroStacks):
-                self._logDamage(f"Balance ({self.balance + self.balanceAggroStacks} stacks, Arbiter)", percent=0.05 * (self.balance + self.balanceAggroStacks))
-                damageDealt = damageDealt * (1 + 0.05 * (self.balance + self.balanceAggroStacks))
-            elif self._ascendancy == 'Transgressor' and self.transgressorSyncTier:
-                self._logDamage(f"Dual-Stance Synergy ({self.transgressorSyncTier}, Transgressor)", percent=self.TRANSGRESSOR_SYNC_TIERS[self.transgressorSyncTier]['increasedDamage'])
-                damageDealt = damageDealt * (1 + self.TRANSGRESSOR_SYNC_TIERS[self.transgressorSyncTier]['increasedDamage'])
-            elif self._ascendancy == 'Triarch' and self.armour >= 25:
-                self._logDamage("Armour (Triarch)", percent=0.02 * (self.armour // 25))
-                damageDealt = damageDealt * (1 + 0.02 * (self.armour // 25))
+        if self._ascendancy == 'Arbiter' and (self.balance or self.balanceAggroStacks):
+            hit.increase(0.05 * (self.balance + self.balanceAggroStacks), f"Balance ({self.balance + self.balanceAggroStacks} stacks, Arbiter)", ('physical',))
+        elif self._ascendancy == 'Transgressor' and self.transgressorSyncTier:
+            hit.increase(self.TRANSGRESSOR_SYNC_TIERS[self.transgressorSyncTier]['increasedDamage'], f"Dual-Stance Synergy ({self.transgressorSyncTier}, Transgressor)", ('physical',))
+        elif self._ascendancy == 'Triarch' and self.armour >= 25:
+            hit.increase(0.02 * (self.armour // 25), "Armour (Triarch)", ('physical',))
 
         if self._ascendancy == 'Autarch' and self.autarchBonusDamage:
             self._logDamage("Bonus Damage from Kills (Autarch)", flat=self.autarchBonusDamage)

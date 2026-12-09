@@ -9,7 +9,7 @@ from ..styles import (
     console, clearScreen, printHeader, printSeparator,
     pause, printWarning, printError, printSuccess, printInfo, checkGlobalCommand
 )
-from ..runeDrops import rollGuaranteedRunes, getRuneObject, getRuneDetails, calculateRunePrice
+from ..runeDrops import rollGuaranteedRunes, getRuneObject, getRuneDetails, calculateRunePrice, ALL_RUNES_NAMES
 from ..difficulty import getActiveDifficulty
 from ..events.bus import bus
 from ..events.worldEvents import BlackMarketPurchase
@@ -54,20 +54,20 @@ class Market(Station):
 
     def _getUpgradeRequirements(self) -> Dict[int, Dict[str, int]]:
         return {
-            1: {"leather": 10, "cloth": 5,
+            1: {"leather": 10, "cloth": 5, "gold": 200, "level": 5,
                 'description': "Enemies will begin to drop [resource]Trade Vouchers[/resource].\n[resource]Trade Vouchers[/resource] are used to restock the Market's inventory, and to haggle down or commission equipment.\nThe market can stock Common and Uncommon equipment.\nThe market can stock [resource]crafting runes[/resource] up to the player's current level.\nYou can now use Resource Conversion to swap between resource types.\nBuyback of recently sold equipment is now available."
                 },
-            2: {"leather": 15, "cloth": 10,
+            2: {"leather": 15, "cloth": 10, "gold": 750, "level": 20,
                 'description': "The market stocks more resources. The market stocks an additional 2 pieces of Equipment. The market can stock Rare equipment. The market stocks more crafting runes.\nYou can now place a Special Commission to guarantee a chosen equipment slot at the next restock, rolled a rarity tier higher than normal."
                 },
-            3: {"leather": 30, "cloth": 20,
+            3: {"leather": 30, "cloth": 20, "gold": 2000, "level": 40,
                 'description': "The market stocks more resources The market stocks an additional 2 pieces of Equipment. The market can stock Epic equipment. The market no longer stocks Common equipment. The market cannot stock crafting runes below level 15."
                 },
-            4: {"leather": 50, "cloth": 30,
+            4: {"leather": 50, "cloth": 30, "gold": 5000, "level": 55,
                 'description': "The market stocks more resources. The market stocks an additional 2 pieces of Equipment. The market can stock Legendary equipment. The market no longer stocks Uncommon equipment. The market stocks more crafting runes.\nA Black Market opens, selling 3 pieces of Rare+ equipment with a much higher chance of unique market affixes, paid for in gold and runes."
                 },
-            5: {"leather": 75, "cloth": 50,
-                'description': "The market stocks more resources The market stocks an additional 2 pieces of Equipment. The market is less likely to stock Rare equipment. The market cannot stock crafting runes below level 30. The market stocks more crafting runes\nThe Black Market now sells 5 pieces of Epic+ equipment, with an even higher chance of unique market affixes. If the player is above level 60, the Black Market can also stock Mythic and Blank rarity items."
+            5: {"leather": 75, "cloth": 50, "gold": 10000, "level": 75,
+                'description': "The market stocks more resources The market stocks an additional 2 pieces of Equipment. The market is less likely to stock Rare equipment. The market cannot stock crafting runes below level 30. The market stocks more crafting runes\nThe Black Market now sells 5 pieces of Epic+ equipment, with an even higher chance of unique market affixes. The Black Market can also stock Mythic and Blank items."
                 }
         }
 
@@ -83,10 +83,17 @@ class Market(Station):
                     'item': data[2].serialise()
                 }
             else:
-                stock[item] = {
-                    'amount': data[0],
-                    'value': data[1]
-                }
+                if type(item) is str:
+                    stock[item] = {
+                        'amount': data[0],
+                        'value': data[1]
+                    }
+                else:
+                    rCat, rType = getRuneDetails(item)
+                    stock[f'{rCat}_{rType}'] = {
+                        'amount': data[0],
+                        'value': data[1]
+                    }
         temp['stock'] = stock
         temp['lastRestock'] = self.lastRestock.isoformat() if self.lastRestock else None
 
@@ -114,7 +121,15 @@ class Market(Station):
                 itemData['item'] = e
                 self.stock[name] = tuple(itemData.values())
             else:
-                self.stock[name] = tuple(itemData.values())
+                try:
+                    runeTest = name.split('_', 1)[1]
+                except IndexError:
+                    runeTest = ''
+                if runeTest in ALL_RUNES_NAMES:
+                  rune = getRuneObject(*name.split('_', 1))
+                  self.stock[rune] = tuple(itemData.values())
+                else:
+                    self.stock[name] = tuple(itemData.values())
 
     def _deserialiseBlackMarketStock(self, data):
         self.blackMarketStock = {}
@@ -175,7 +190,7 @@ class Market(Station):
             runesStock = {}
             runeCount = 3 * self.level + random.randint(1, 4)
             runeMinLevel = 0 if self.level < 3 else (15 if self.level < 5 else 30)
-            runes = rollGuaranteedRunes(self.player._level, runeCount, runeMinLevel)
+            runes = rollGuaranteedRunes(self.player._level, runeCount, runeMinLevel, marketSafe=True)
             for runeCat, runeType in runes:
                 rune = getRuneObject(runeCat, runeType)
                 runesStock[rune] = runesStock.get(rune, 0) + 1
@@ -358,27 +373,19 @@ class Market(Station):
                         self.player._gold -= cost
 
                         if equipment:
-                            for _ in range(amount):
-                                self.player.addEquipmentToStorage(itemData[2])
-                        else:
-                            self.player.addItem(item, amount)
-
-                        if len(itemData) == 3:
-                            new_quantity = quantity - amount
-                            if new_quantity > 0:
-                                self.stock[item] = (new_quantity, price, equipment)
-                            else:
-                                del self.stock[item]
+                            self.player.addEquipmentToStorage(itemData[2])
+                            del self.stock[item]
                         else:
                             if type(item) is str:
-                                new_quantity = quantity - amount
-                                if new_quantity > 0:
-                                    self.stock[item] = (new_quantity, price)
-                                else:
-                                    del self.stock[item]
+                                self.player.addItem(item, amount)
                             else:
-                                runeCat, runeType = getRuneDetails(item)
-                                self.player.addRune(runeCat, runeType, doPrint=False)
+                                rCat, rType = getRuneDetails(item)
+                                self.player.addRune(rCat, rType, amount, doPrint=False)
+                            newQuantity = quantity - amount
+                            if newQuantity > 0:
+                                self.stock[item] = (newQuantity, price)
+                            else:
+                                del self.stock[item]
 
                         printSuccess(f"\nPurchased {amount}x {item} for {cost}g!")
                     else:
@@ -747,11 +754,11 @@ class Market(Station):
         for i, (location, equip) in enumerate(allEq, 1):
             value = equip.value
             console.print(f"  [cyan]{i}.[/cyan] {location} {equip.name} - [gold]{value}g[/gold]")
-        choice = ask("\n[cyan]Choose equipment to sell (0 to cancel):[/cyan]\n[dim red]'all' to sell everything in inventory (exlcuding epic and legendary) | 'all2' to sell EVERYTHING[/dim red]:\n> ").strip()
+        choice = ask("\n[cyan]Choose equipment to sell (0 to cancel):[/cyan]\n[dim red]'all' to sell all equipment below Epic equipment. | 'all2' to sell EVERYTHING[/dim red]:\n> ").strip()
         if choice.lower() == 'all':
             totalValue = 0
             for _, equip in allEq:
-                if equip.rarity.value not in ['epic', 'legendary']:
+                if equip.rarity < ItemRarity.EPIC:
                     totalValue += min(5000, max(100, equip.value // 10))
             confirm = ask(f"\n[bold]Sell all items in equipment inventory for {totalValue}g? (y/n):\n> ").strip().lower()
             if confirm == 'y':

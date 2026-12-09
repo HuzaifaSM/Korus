@@ -93,16 +93,17 @@ class Debugger:
             console.print("[dim]1.[/dim] View Item Names")
             console.print("\n[cyan]Otherwise type item to remove[/cyan]")
             choice = ask("> ").strip().lower()
+            playerInv = self.game.player._inventory
             if choice == "0":
                 break
             elif choice == "1":
                 console.print("\n[bold cyan]=== Available Resources ===[/bold cyan]")
-                for i, resource in enumerate(RESOURCES.keys(), 1):
+                for i, resource in enumerate(playerInv.keys(), 1):
                     console.print(f"  [dim]{i}.[/dim] {resource}")
                 pause()
             else:
-                if choice in list(RESOURCES.keys()):
-                    if choice not in self.game.player._inventory:
+                if choice in list(playerInv):
+                    if choice not in playerInv:
                         printWarning(f"You don't have any {choice}")
                         pause()
                         continue

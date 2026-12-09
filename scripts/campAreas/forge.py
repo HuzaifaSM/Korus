@@ -52,19 +52,19 @@ class Forge(Station):
 
     def _getUpgradeRequirements(self) -> Dict[int, Dict[str, int]]:
         return {
-            1: {"brick": 10, "metal": 5,
+            1: {"brick": 10, "metal": 5, "gold": 100, "level": 5,
                 'description': 'Enemies will begin to drop [resource]Fuel[/resource] and [resource]Blueprints[/resource].\n[resource]Fuel[/resource] is used to repair and fuse equipment. [resource]Blueprints[/resource] are used to craft and fuse equipment.\nYou are able to craft Common and Uncommon equipment.\nYou are able to fuse Common Equipment to Uncommon.'
                 },
-            2: {"brick": 20, "metal": 10,
+            2: {"brick": 20, "metal": 10, "gold": 200, "level": 10,
                 'description': "Repairing items grants 20% more durability recovered.\nYou can now craft Rare equipment.\nYou can fuse Uncommon Equipment to Rare.\nYou can now vaporise equipment to get a random assortment of crafting runes."
                 },
-            3: {"brick": 30, "metal": 20,
+            3: {"brick": 30, "metal": 20, "gold": 600, "level": 25,
                 'description': "Repairing items grants 20% more durability recovered.\nYou can now craft Epic equipment.\nYou can fuse Rare Equipment to Epic.\nRunes gained from vaporisation have a minimum item level of 10."
                 },
-            4: {"brick": 50, "metal": 35,
+            4: {"brick": 50, "metal": 35, "gold": 1500, "level": 40,
                 'description': "Repairing items grants 20% more durability recovered.\nYou can now craft Legendary equipment. Crafted equipment cannot be Common.\nYou can fuse Epic Equipment to Legendary.\nRunes gained from vaporisation have a minimum item level of 25."
                 },
-            5: {"brick": 75, "metal": 50,
+            5: {"brick": 75, "metal": 50, "gold": 5000, "level": 60,
                 'description': "Repairing items grants 20% more durability recovered.\nCrafted equipment cannot be Uncommon.\nFusing requires 1 less item per tier.\nRunes gained from vaporisation have a minimum item level of 40."
                 }
         }
@@ -683,13 +683,18 @@ class Forge(Station):
 
         numRunes = item.rarity.num + item.level // 10 + 1
         runeMinLevel = 40 if self.level == 5 else (25 if self.level == 4 else (10 if self.level == 3 else 0))
+        runeMaxLevel = min(runeMinLevel + 10, item.level)
         if item.level < runeMinLevel:
             runeMinLevel = item.level
-        console.print(f"[red]Vaporise {item.name} for a random assortment of {numRunes} {f'level {runeMinLevel}+ ' if runeMinLevel != 0 else ''}runes? (y/n)[/red]")
+        console.print(f"[red]Vaporise {item.name} for a random assortment of {numRunes} level {f'{runeMinLevel}-{runeMaxLevel} '}runes? (y/n)[/red]")
         conf = ask("[cyan]>[/cyan] ").strip().lower()
 
         if conf == 'y':
-            runes = rollGuaranteedRunes(item.level, numRunes, runeMinLevel)
+            runes = rollGuaranteedRunes(item.level, numRunes, runeMinLevel, runeMaxLevel)
+            if not runes:
+                printWarning(f"No runes could be extracted from {item.name}. The item has been returned.")
+                pause()
+                return
             for cat, rType in runes:
                 self.player.addRune(cat, rType)
             pause()
@@ -802,10 +807,10 @@ class Forge(Station):
         allEquipment = []
 
         for _, equip in self.player._equipment.items():
-            if equip and not equip.entropyLocked and not equip.destabilised and equip.rarity != ItemRarity.BLANK:
+            if equip and not equip.entropyLocked and not equip.destabilised and equip.rarity != ItemRarity.BLANK and equip.durabilityPercent >= 0.5:
                 allEquipment.append((f'[EQUIPPED] ', equip))
         for i, equip in enumerate(self.player._equipmentStorage):
-            if not equip.entropyLocked and not equip.destabilised and equip.rarity != ItemRarity.BLANK:
+            if not equip.entropyLocked and not equip.destabilised and equip.rarity != ItemRarity.BLANK and equip.durabilityPercent >= 0.5:
                 allEquipment.append((f'[STORAGE] #{i+1}', equip))
 
         if not allEquipment:

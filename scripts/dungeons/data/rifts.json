@@ -1,0 +1,47 @@
+{
+  "good": [
+    {"description": "+20% Item Rarity", "effects": {"item_rarity": 20}},
+    {"description": "+25% Item Quantity", "effects": {"item_quantity": 25}},
+    {"description": "+30% Gold Dropped", "effects": {"gold": 30}},
+    {"description": "+30% Experience Gained", "effects": {"experience": 30}},
+    {"description": "Rest Sites are 60% more effective", "effects": {"rest_heal_multiplier": 0.6}},
+    {"description": "Enemies have 20% less health", "effects": {"enemy_health": -20}},
+    {"description": "Enemies deal 20% less damage", "effects": {"enemy_damage": -20}},
+    {"description": "You deal 20% increased damage", "playerStats": {"increased_damage": 20}},
+    {"description": "You have 20% increased maximum health", "playerStats": {"increased_health": 20}},
+    {"description": "Dropped equipment has a 30% chance to have a random affix upgraded by 1 tier", "effects": {"loot_affix_upgrade": 30}}
+  ],
+  "downside": [
+    {"description": "10% less Experience Gained", "effects": {"experience": -10}},
+    {"description": "15% less Gold Dropped", "effects": {"gold": -15}},
+    {"description": "10% less Item Quantity", "effects": {"item_quantity": -10}},
+    {"description": "10% less Item Rarity", "effects": {"item_rarity": -10}},
+    {"description": "Rest Sites are 30% less effective", "effects": {"rest_heal_multiplier": -0.3}},
+    {"description": "Enemies have 10% more speed", "effects": {"enemy_speed": 10}},
+    {"description": "You take 10% more damage", "playerStats": {"less_damage_taken": -10}},
+    {"description": "40% fewer Resources are gained", "effects": {"resource_gain": -40}},
+    {"description": "Dropped equipment loses 25% of its durability", "effects": {"durability_loss": 25}}
+  ],
+  "bad": [
+    {"description": "Enemies deal 20% more damage", "effects": {"enemy_damage": 20}},
+    {"description": "Enemies have 25% more health", "effects": {"enemy_health": 25}},
+    {"description": "Enemies have 15% more speed", "effects": {"enemy_speed": 15}},
+    {"description": "+1 enemy in every combat", "effects": {"extra_enemies": 1}},
+    {"description": "Enemies are 2 levels higher", "effects": {"enemy_level": 2}},
+    {"description": "Rest Sites are 50% less effective", "effects": {"rest_heal_multiplier": -0.5}},
+    {"description": "You take 20% more damage", "playerStats": {"less_damage_taken": -20}},
+    {"description": "You have 15% reduced maximum health", "playerStats": {"increased_health": -15}},
+    {"description": "You deal 15% less damage", "playerStats": {"increased_damage": -15}}
+  ],
+  "upside": [
+    {"description": "+35% Item Rarity", "effects": {"item_rarity": 35}},
+    {"description": "+40% Item Quantity", "effects": {"item_quantity": 40}},
+    {"description": "+50% Gold Dropped", "effects": {"gold": 50}},
+    {"description": "+50% Experience Gained", "effects": {"experience": 50}},
+    {"description": "Dropped runes have a 40% chance to drop twice", "effects": {"rune_duplicate": 40}},
+    {"description": "Dropped equipment has a 50% chance to have a random affix upgraded by 1 tier", "effects": {"loot_affix_upgrade": 50}},
+    {"description": "Dropped equipment has a 60% chance to have its affix values rolled twice", "effects": {"loot_refined": 60}},
+    {"description": "Retreating keeps 70% of the haul instead of 40%", "effects": {"retreat_keep": 30}},
+    {"description": "You deal 25% increased damage", "playerStats": {"increased_damage": 25}}
+  ]
+}

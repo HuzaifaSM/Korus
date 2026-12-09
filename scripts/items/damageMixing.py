@@ -73,16 +73,11 @@ def applyAddedDamage(hit: Hit, entity) -> None:
         hit.add(mainType, -moved)
         hit.add(damageType, moved)
 
-
-def applyIncreasedDamage(hit: Hit, entity) -> float:
-    """Scales each damage type in the hit by the entity's increased damage of that type (gear and modifiers, added together per type).
-    Run after the mix is built, so damage gained as extra or converted into a type is increased by it too. Returns how much damage it added."""
-    totalBefore = hit.total
-    for statKey, damageType in INCREASED_DAMAGE_STATS.items():
-        amount = hit.parts.get(damageType, 0.0)
-        if amount <= 0:
-            continue
+def applyIncreasedDamage(hit: Hit, entity) -> None:
+    """Adds the entity's increased damage of specific types (its own stat, plus any group stat such as increased elemental damage)
+    to the hit's pool of increases. Nothing is applied here: combat applies the whole pool once, after the class hooks have added theirs,
+    so every increase on a hit is added together instead of multiplied on top of each other. See Hit.increase / Hit.applyIncreases."""
+    for statKey, source in INCREASED_DAMAGE_STATS.items():
         percent = entity._stats['Bonuses'].get(statKey, 0) + entity.modifiers.total(statKey)
         if percent != 0:
-            hit.add(damageType, amount * percent / 100)
-    return hit.total - totalBefore
+            hit.increase(percent / 100, f"Increased {source.title()} Damage", damageGroupMembers(source))

@@ -7192,11 +7192,11 @@
                     }
                 }
             },
-            "increased_enemy_quantity": {
-                "stat": "enemy_quantity",
+            "increased_enemy_rarity": {
+                "stat": "enemy_rarity",
                 "isPercent": false,
                 "categories": [
-                    "enemy_quantity",
+                    "enemy_rarity",
                     "utility"
                 ],
                 "tiers": {
@@ -8969,11 +8969,11 @@
                     }
                 }
             },
-            "increased_enemy_quantity": {
-                "stat": "enemy_quantity",
+            "increased_enemy_rarity": {
+                "stat": "enemy_rarity",
                 "isPercent": false,
                 "categories": [
-                    "enemy_quantity",
+                    "enemy_rarity",
                     "utility"
                 ],
                 "tiers": {
@@ -11608,11 +11608,11 @@
                     }
                 }
             },
-            "increased_enemy_quantity": {
-                "stat": "enemy_quantity",
+            "increased_enemy_rarity": {
+                "stat": "enemy_rarity",
                 "isPercent": false,
                 "categories": [
-                    "enemy_quantity",
+                    "enemy_rarity",
                     "utility"
                 ],
                 "tiers": {
@@ -14848,11 +14848,11 @@
                     }
                 }
             },
-            "increased_enemy_quantity": {
-                "stat": "enemy_quantity",
+            "increased_enemy_rarity": {
+                "stat": "enemy_rarity",
                 "isPercent": false,
                 "categories": [
-                    "enemy_quantity",
+                    "enemy_rarity",
                     "utility"
                 ],
                 "tiers": {
@@ -17239,11 +17239,11 @@
                     }
                 }
             },
-            "increased_enemy_quantity": {
-                "stat": "enemy_quantity",
+            "increased_enemy_rarity": {
+                "stat": "enemy_rarity",
                 "isPercent": false,
                 "categories": [
-                    "enemy_quantity",
+                    "enemy_rarity",
                     "utility"
                 ],
                 "tiers": {
@@ -25836,11 +25836,11 @@
                     }
                 }
             },
-            "increased_enemy_quantity": {
-                "stat": "enemy_quantity",
+            "increased_enemy_rarity": {
+                "stat": "enemy_rarity",
                 "isPercent": false,
                 "categories": [
-                    "enemy_quantity",
+                    "enemy_rarity",
                     "utility"
                 ],
                 "tiers": {
@@ -27178,21 +27178,21 @@
                         "min": 5,
                         "max": 15,
                         "weight": 900,
-                        "name": "Hardened"
+                        "name": "of Hardening"
                     },
                     "2": {
                         "levelReq": 15,
                         "min": 16,
                         "max": 30,
                         "weight": 750,
-                        "name": "Sturdy"
+                        "name": "of Sturdiness"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 31,
                         "max": 40,
                         "weight": 550,
-                        "name": "Resilient"
+                        "name": "of Resilience"
                     }
                 }
             }
@@ -28073,11 +28073,11 @@
                     }
                 }
             },
-            "increased_enemy_quantity": {
-                "stat": "enemy_quantity",
+            "increased_enemy_rarity": {
+                "stat": "enemy_rarity",
                 "isPercent": false,
                 "categories": [
-                    "enemy_quantity",
+                    "enemy_rarity",
                     "utility"
                 ],
                 "tiers": {
@@ -40000,11 +40000,11 @@
                     }
                 }
             },
-            "increased_enemy_quantity": {
-                "stat": "enemy_quantity",
+            "increased_enemy_rarity": {
+                "stat": "enemy_rarity",
                 "isPercent": false,
                 "categories": [
-                    "enemy_quantity",
+                    "enemy_rarity",
                     "utility"
                 ],
                 "tiers": {

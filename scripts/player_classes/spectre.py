@@ -1,10 +1,9 @@
 from .base import Player, OTHERWORLD_RES
-from scripts.styles import console
-from scripts.abilities import Effects
-from scripts.mathUtils import roundHalfUp
+from ..abilities import Effects
+from ..mathUtils import roundHalfUp
 import random
-from scripts.events.bus import bus
-from scripts.events.events import Narration
+from ..events.bus import bus
+from ..events.events import Narration
 
 SPECTRE_DESCRIPTIONS = {
     "Spectre": "[class_spectre]A vengeful ghost brimming with malice.[/class_spectre]\n"
@@ -20,7 +19,7 @@ SPECTRE_DESCRIPTIONS = {
         "- Ghostly now heals for 20% of ignored Armour Rating. If the target has no Armour Rating, they take 50% Increased Damage.\n"
         "- Fading: For every 300 HP healed in combat through Ghostly, lose 1% Max HP permanently. Fading transfers between combats. This cannot reduce your Health below 1.\n"
         "- Vengeance has a maximum of 5 stacks. Vengeance also grants +1% Lifesteal per stack.\n"
-        "- Whenever you critically hit an enemy, reset your Fading value back to 0, and heal HP equal to the progress lost.\n"
+        "- Whenever you critically hit an enemy, reset your Fading value back to 0, and heal HP equal to the amount lost.\n"
         "- Whenever Vengeance is consumed, heal equal to 3% of your Evasion Rating per Vengeance Consumed.\n"
         "- Whenever you Evade an attack, gain Added Damage equal to 50% of your Fading value on your next attack.\n"
         "[bold]Stat Changes:[/bold] +15 HP. +8 Damage. -0.05 Speed. +10% Ethereal Resistance.",
@@ -60,7 +59,6 @@ SPECTRE_DESCRIPTIONS = {
 class Spectre(Player):
     INIT_VALUES = {
         'ghostlyAmount': 0.1,
-        'vengeance': 0,
         'maxVengeance': 15,
         'damageGain': 0,
         'wraithFading': 0,
@@ -70,6 +68,7 @@ class Spectre(Player):
         'revenantAbove50LastTurn': False,
     }
     COMBAT_VALUES = {
+        'vengeance': 0,
         'intangibilityUsed': False,
         'intangibleTurns': 0,
         'intangibleAbsorbed': 0,
@@ -268,8 +267,7 @@ class Spectre(Player):
                 stacksConsumed = self.vengeance
                 dmgPerStack = fx.get('damage_per_stack', 0) / 100
                 healPerStack = fx.get('heal_percent_per_stack', 0) / 100
-                self._logDamage(f"{ability.name} ({stacksConsumed} Vengeance Consumed)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                hit.increase(dmgPerStack * stacksConsumed, f"{ability.name} ({stacksConsumed} Vengeance Consumed)")
                 heal = int(self._maxHealth * healPerStack * stacksConsumed)
                 self.loseAllVengeance()
                 if heal:
@@ -292,8 +290,7 @@ class Spectre(Player):
             dmgPercent = fx.get('damage_percent_per_100', 0) / 100
             redeemAmount = fx.get('redeem_max_hp', 0)
             stacksConsumed = self.wraithFading
-            self._logDamage(f"{ability.name} ({stacksConsumed} Fading Consumed)", percent=dmgPercent * (stacksConsumed / 100))
-            damageDealt = damageDealt * (1 + dmgPercent * (stacksConsumed / 100))
+            hit.increase(dmgPercent * (stacksConsumed / 100), f"{ability.name} ({stacksConsumed} Fading Consumed)")
             self.wraithFading = 0
             if redeemAmount and self.wraithLostMaxHp > 0:
                 redeemed = min(redeemAmount, self.wraithLostMaxHp)
@@ -309,18 +306,15 @@ class Spectre(Player):
             if spent > 0:
                 self._stats['energy_shield'] -= spent
                 multiplier = fx.get('damage_multiplier', 100) / 100
-                if multiplier != 1:
-                    self._logDamage(f"{ability.name} (Energy Shield Spent)", percent=multiplier - 1)
-                damageDealt = damageDealt * multiplier
+                hit.increase(multiplier - 1, f"{ability.name} (Energy Shield Spent)")
                 heal = int(spent * (fx.get('heal_percent_of_spent', 0) / 100))
                 if heal:
                     self.heal(heal, reason=f"{ability.name} (Energy Shield Spent)")
                 bus.emit(Narration(f"[asc_lich]{ability.name}: Spends {spent} Energy Shield for a devastating blow.[/asc_lich]"))
 
-        if damageType == 'ethereal':
+        if damageType == 'ethereal' and hit.damage > 0:
             if self.vengeance:
-                self._logDamage(f"Vengeance ({self.vengeance} stacks)", percent=0.1 * self.vengeance)
-            damageDealt = damageDealt * (1 + (0.1 * self.vengeance))
+                hit.increase(0.1 * self.vengeance, f"Vengeance ({self.vengeance} stacks)", ('ethereal',))
             ignoredArmour = target._stats['armour']
             ghostlyAmount = self.ghostlyAmount * (1 + self._stats['Bonuses'].get('ghostly_heal_increased', 0) / 100)
             healAmount = int(ignoredArmour * ghostlyAmount)
@@ -342,8 +336,7 @@ class Spectre(Player):
 
             if self._ascendancy == 'Wraith':
                 if target and target._stats['armour'] == 0:
-                    self._logDamage("Unarmoured Target (Wraith)", percent=0.5)
-                    damageDealt = damageDealt * 1.5
+                    hit.increase(0.5, "Unarmoured Target (Wraith)")
                     bus.emit(Narration(f"[asc_wraith]Wraith: Unarmored target! +50% damage![/asc_wraith]"))
 
         if self._ascendancy == 'Wraith' and self.wraithDamage:
@@ -356,8 +349,7 @@ class Spectre(Player):
                 self._logDamage("Bonus Damage from Executes (Reaper)", flat=self.reaperDamage)
             damageDealt += self.reaperDamage
             if target and target._health < (target._maxHealth * 0.3):
-                self._logDamage("Low HP Target (Reaper)", percent=0.15)
-                damageDealt = damageDealt * 1.15
+                hit.increase(0.15, "Low HP Target (Reaper)")
                 bus.emit(Narration(f"  [buff]Reaper: Low HP target! +15% damage![/buff]"))
 
         if self._ascendancy == 'Phantasm' and damageType == 'ethereal':
@@ -367,21 +359,18 @@ class Spectre(Player):
             if random.random() < 0.25 + (0.05 * self.vengeance):
                 target.applyPhased()
 
-        if self._ascendancy == 'Revenant' and self.intangibleTurns > 0 and damageType == 'ethereal':
-            self._logDamage("Intangible (Revenant)", percent=0.3)
-            damageDealt = damageDealt * 1.3
+        if self._ascendancy == 'Revenant' and self.intangibleTurns > 0:
+            hit.increase(0.3, "Intangible (Revenant)", ('ethereal',))
 
         if self._ascendancy == 'Lich':
             if self.lichBuffsActive:
-                self._logDamage("Energy Shield above 50% (Lich)", percent=0.1)
-                damageDealt = damageDealt * 1.1
+                hit.increase(0.1, "Energy Shield above 50% (Lich)")
             esBonus = self.energyShield * 0.05
             if esBonus:
                 self._logDamage("5% of Energy Shield (Lich)", flat=esBonus)
             damageDealt += esBonus
             if self.maxEnergyShield > target._maxHealth:
-                self._logDamage("Max Energy Shield exceeds Target's Max HP (Lich)", percent=0.2)
-                damageDealt = damageDealt * 1.2
+                hit.increase(0.2, "Max Energy Shield exceeds Target's Max HP (Lich)")
 
         hit.damage = damageDealt
         hit.retype(damageType)
@@ -495,15 +484,14 @@ class Spectre(Player):
             if attacker.phasedTurns > 0:
                 self.phantasmGainShifting()
             if damageType == 'physical':
-                attacker._logDamage(f"{self._name}'s Reduced Physical Damage Taken (Phantasm)", percent=-0.3)
-                damageTaken = damageTaken * 0.7
+                hit.moreTaken(0.7, f"{self._name}'s Reduced Physical Damage Taken (Phantasm)", ('physical',)) # worded '30% Less Physical Damage Taken'
 
         elif self._ascendancy == 'Lich':
             if attacker._health < self.energyShield:
-                attacker._logDamage(f"{self._name}'s Energy Shield exceeds Attacker's HP (Lich)", percent=-0.1)
-                damageTaken = damageTaken * 0.9
+                hit.moreTaken(0.9, f"{self._name}'s Energy Shield exceeds Attacker's HP (Lich)") # worded '10% Less Damage'
             if damageType == 'chaos':
-                shieldHit = int(damageTaken * 0.25)
+                hit.damage = damageTaken
+                shieldHit = int(hit.projectedTotal() * 0.25)
                 if self.energyShield > 0 and shieldHit > 0:
                     shieldDmg = min(shieldHit, self.energyShield)
                     attacker._logDamage(f"{self._name}'s Energy Shield absorption (Lich)", flat=-shieldDmg)

@@ -1,7 +1,7 @@
 from ..events.bus import EventBus
 from ..events.events import Narration, DamageTaken, ShieldAbsorbed, Healed
 from ..events.progressionEvents import XpGained, MaxLevelReached, LevelUp, AbilityLearned
-from ..styles import console, formatDamageValue, formatAbilityCost, formatEffectsDetailed, displayLevelUp
+from ..styles import console, formatDamageValue, formatDamageParts, formatAbilityCost, formatEffectsDetailed, displayLevelUp
 
 class RichRepresenter:
     def __init__(self, bus: EventBus):
@@ -21,6 +21,9 @@ class RichRepresenter:
     def onDamageTaken(self, e: DamageTaken):
         damageTypeFormatted = f'[{e.damageType}]{e.damageType.title()}[/{e.damageType}]'
         dmgColour = formatDamageValue(e.amount)
+        if e.parts: # a mixed hit: say how much of the total each damage type was
+            console.print(f"[damage]- {e.target._name} took[/damage] [{dmgColour}]{e.amount}[/{dmgColour}] [damage]damage[/damage] [dim]({formatDamageParts(e.parts)})[/dim]{f'[dim] | {e.shieldPrevented} damage prevented with shield[/dim]' if e.shieldPrevented != 0 else ''} | [health]HP remaining: {e.healthRemaining} / {e.maxHealth}[/health]")
+            return
         console.print(f"[damage]- {e.target._name} took[/damage] [{dmgColour}]{e.amount}[/{dmgColour}] [damage]{damageTypeFormatted} damage.[/damage]{f'[dim] | {e.shieldPrevented} damage prevented with shield[/dim]' if e.shieldPrevented != 0 else ''} | [health]HP remaining: {e.healthRemaining} / {e.maxHealth}[/health]")
 
     def onShieldAbsorbed(self, e: ShieldAbsorbed):
@@ -51,7 +54,7 @@ class RichRepresenter:
         console.print(f"[{colour}]{emoji}{spacer}{title}: {e.name} {emoji}[/{colour}]")
         console.print(f"[bold]{'='*50}[/bold]")
         if ability.damageType:
-            damageTypeFormatted = f" [{ability.damageType}]{ability.damageType.title()}[/{ability.damageType}]"
+            damageTypeFormatted = f"[{ability.damageType}]{ability.damageType.title()}[/{ability.damageType}]"
             console.print(f"[cyan]Base Damage:[/cyan] {ability.baseDamage} [dim]+ {ability.damageScaling*100:.0f}% of your damage[/dim] ({damageTypeFormatted})")
         if ability.healBase or ability.healPercent:
             console.print(f"[heal]Heal:[/heal] {ability.healBase} [dim]+ {ability.healPercent*100:.0f}% of your Max HP[/dim]")

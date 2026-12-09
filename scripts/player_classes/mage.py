@@ -406,8 +406,7 @@ class Mage(Player): # higher damage, lower health, arcane damage
                 dmgPerElement = fx.get('damage_per_element', 0) / 100
                 count = sum([self.relinquishedFire, self.relinquishedCold, self.relinquishedEarth, self.relinquishedLightning])
                 if count > 0:
-                    self._logDamage(f"{count} Relinquished Adaptation(s) (Calamity)", percent=dmgPerElement * count)
-                    damageDealt = damageDealt * (1 + (dmgPerElement * count))
+                    hit.increase(dmgPerElement * count, f"{count} Relinquished Adaptation(s) (Calamity)")
                     bus.emit(Narration(f"[asc_calamity]Calamity: {ability.name} draws on {count} Relinquished Adaptation(s) for +{int(dmgPerElement * count * 100)}% Damage.[/asc_calamity]"))
 
             if self._ascendancy == 'Arcanist' and 'consumes_mana_for_damage' in ability.tags and self._mana > 0:
@@ -426,8 +425,7 @@ class Mage(Player): # higher damage, lower health, arcane damage
                 dmgPerAdapt = fx.get('damage_per_adaptation', 0) / 100
                 total = self.elementalAdaptations + self.divineAdaptations
                 if total > 0:
-                    self._logDamage(f"{total} Adaptation(s) (Hierophant)", percent=dmgPerAdapt * total)
-                    damageDealt = damageDealt * (1 + (dmgPerAdapt * total))
+                    hit.increase(dmgPerAdapt * total, f"{total} Adaptation(s) (Hierophant)")
                     bus.emit(Narration(f"[asc_hierophant]Hierophant: {ability.name} draws on {total} Adaptation(s) for +{int(dmgPerAdapt * total * 100)}% Damage.[/asc_hierophant]"))
 
             if self._ascendancy == 'Empyrean' and 'consumes_mastery_for_damage' in ability.tags and self.mastery > 0:
@@ -437,8 +435,7 @@ class Mage(Player): # higher damage, lower health, arcane damage
                 self._tempAdd('crit_chance', -(0.01 * stacksConsumed))
                 self._tempAdd('crit_multi', -(0.05 * stacksConsumed))
                 self.mastery = 0
-                self._logDamage(f"Consumed {stacksConsumed} Mastery (Empyrean)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                hit.increase(dmgPerStack * stacksConsumed, f"Consumed {stacksConsumed} Mastery (Empyrean)")
                 bus.emit(Narration(f"[asc_empyrean]Empyrean: {ability.name} consumes {stacksConsumed} Mastery for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_empyrean]"))
 
             if self._ascendancy == 'Unmaker' and 'consumes_precision_for_damage' in ability.tags and self.unmakerPrecision > 0:
@@ -449,12 +446,12 @@ class Mage(Player): # higher damage, lower health, arcane damage
                 self._tempAdd('crit_multi', -(0.15 * stacksConsumed))
                 self._tempAdd('execute_threshold', -(1 * stacksConsumed))
                 self.unmakerPrecision = 0
-                self._logDamage(f"Consumed {stacksConsumed} Precision (Unmaker)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                hit.increase(dmgPerStack * stacksConsumed, f"Consumed {stacksConsumed} Precision (Unmaker)")
                 bus.emit(Narration(f"[asc_unmaker]Unmaker: {ability.name} consumes {stacksConsumed} Precision for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/asc_unmaker]"))
 
         if damageType in ELEMENTAL_RES or damageType == 'arcane':
-            baseCost = int(damageDealt // 5) + 5 # mana is a whole-number resource
+            hit.damage = damageDealt
+            baseCost = int(hit.projectedTotal() // 5) + 5 # mana is a whole-number resource, spent on the damage dealt with its increases
             costMulti = self.manaCostMultiplier * (1 - self._stats['Bonuses'].get('mana_cost_reduced', 0) / 100)
             manaCost = min(self._mana, int(baseCost * costMulti))
 
@@ -493,38 +490,31 @@ class Mage(Player): # higher damage, lower health, arcane damage
                     bonus = 0
                     if self._ascendancy == 'Empyrean':
                         bonus = 0.02 * self.mastery
-                    self._logDamage("Archmage", percent=0.5)
+                    hit.increase(0.5, "Archmage", ('arcane',))
                     if bonus:
-                        self._logDamage(f"{self.mastery} Mastery (Empyrean Archmage Bonus)", percent=bonus)
-                    damageDealt = damageDealt * (1.5 + bonus)
+                        hit.increase(bonus, f"{self.mastery} Mastery (Empyrean Archmage Bonus)", ('arcane',))
 
         if self._ascendancy == 'Calamity':
             if damageType == 'arcane':
-                self._logDamage("Arcane Damage (Calamity)", percent=0.2)
-                damageDealt = damageDealt * 1.2
+                hit.increase(0.2, "Arcane Damage (Calamity)", ('arcane',))
                 if self.relinquishedFire:
-                    self._logDamage("Relinquished Fire (Calamity)", percent=0.3)
-                    damageDealt = damageDealt * 1.3
+                    hit.increase(0.3, "Relinquished Fire (Calamity)", ('arcane',))
             if self.calamity:
-                self._logDamage("Calamity", percent=1.0)
-                damageDealt *= 2
+                hit.increase(1.0, "Calamity")
 
         elif self._ascendancy == 'Arcanist':
             if damageType == 'arcane':
                 manaPercent = max(0, int(100 * self._mana / self._maxMana) - 50) / 100
                 if manaPercent:
-                    self._logDamage("Mana above 50% (Arcanist)", percent=manaPercent)
-                damageDealt = damageDealt * (1 + manaPercent)
+                    hit.increase(manaPercent, "Mana above 50% (Arcanist)", ('arcane',))
                 if arc60ManaUsed:
-                    self._logDamage("Overchannelled 60% Current Mana (Arcanist)", percent=0.4)
-                    damageDealt = damageDealt * 1.4
+                    hit.increase(0.4, "Overchannelled 60% Current Mana (Arcanist)", ('arcane',))
 
         elif self._ascendancy == 'Hierophant':
             if damageType == 'arcane':
                 dGain = (0.15 * self.elementalAdaptations) + (0.1 * self.divineAdaptations)
                 if dGain:
-                    self._logDamage(f"{self.elementalAdaptations} Elemental + {self.divineAdaptations} Divine Adaptations (Hierophant)", percent=dGain)
-                damageDealt = damageDealt * (1 + dGain)
+                    hit.increase(dGain, f"{self.elementalAdaptations} Elemental + {self.divineAdaptations} Divine Adaptations (Hierophant)", ('arcane',))
 
         elif self._ascendancy == 'Empyrean':
             esRegen = int(manaCost * 0.1)
@@ -601,12 +591,10 @@ class Mage(Player): # higher damage, lower health, arcane damage
         self.gainAdaptation()
 
         if self._ascendancy == 'Calamity':
-            if damageType in ELEMENTAL_RES or damageType == 'arcane':
-                attacker._logDamage(f"{self._name}'s Calamity (Elemental/Arcane Damage Taken)", percent=0.1)
-                damageTaken = damageTaken * 1.1
-            else:
-                attacker._logDamage(f"{self._name}'s Calamity (Non-Elemental/Arcane Damage Taken)", percent=-0.1)
-                damageTaken = damageTaken * 0.9
+            elementalOrArcane = tuple(ELEMENTAL_RES) + ('arcane',)
+            hit.increaseTaken(0.1, f"{self._name}'s Calamity (Elemental/Arcane Damage Taken)", elementalOrArcane)
+            others = tuple(t for t in hit.parts if t not in elementalOrArcane)
+            hit.moreTaken(0.9, f"{self._name}'s Calamity (Non-Elemental/Arcane Damage Taken)", others) # worded '10% Less Non-Arcane and Non-Elemental Damage'
         elif self._ascendancy == 'Arcanist' and damageType in ELEMENTAL_RES:
             mGain = int(damageTaken * 0.1)
             self._mana = min(self._maxMana, self._mana + mGain)

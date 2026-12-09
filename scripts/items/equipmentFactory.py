@@ -54,7 +54,8 @@ class BaseRoll:
 class EquipmentFactory:
     @staticmethod
     def create(level: int, slot: str, rarity: ItemRarity, className: Optional[str] = None, playerName: Optional[str] = None,
-               market: bool = False, marketAffixChance: float = 0.3, nonMarketTierBoost: int = 0) -> Equipment:
+               market: bool = False, marketAffixChance: float = 0.3, nonMarketTierBoost: int = 0,
+               fillAffixes: bool = False, tierBiasBonus: float = 0.0) -> Equipment:
         if slot == 'any':
             slot = random.choice(RANDOM_SLOTS)
 
@@ -79,13 +80,13 @@ class EquipmentFactory:
                             base.damageType = forcedType
 
         poolKey = affixPoolKey(slot, base.twoHanded, base.sigilType)
-        tierBias = min(1.0, min(0.5, level / 200) + RARITY_TIER_BIAS.get(rarity, 0.0))
+        tierBias = min(1.0, min(0.5, level / 200) + RARITY_TIER_BIAS.get(rarity, 0.0) + tierBiasBonus)
 
         marketUsed = 0
         prefixes, marketUsed = EquipmentFactory._rollAffixes(
-            'prefixes', numPrefixes, poolKey, level, rarity, tierBias, base.defenseType, market, marketAffixChance, nonMarketTierBoost, marketUsed)
+            'prefixes', numPrefixes, poolKey, level, rarity, tierBias, base.defenseType, market, marketAffixChance, nonMarketTierBoost, marketUsed, fillAffixes)
         suffixes, marketUsed = EquipmentFactory._rollAffixes(
-            'suffix', numSuffixes, poolKey, level, rarity, tierBias, base.defenseType, market, marketAffixChance, nonMarketTierBoost, marketUsed)
+            'suffix', numSuffixes, poolKey, level, rarity, tierBias, base.defenseType, market, marketAffixChance, nonMarketTierBoost, marketUsed, fillAffixes)
 
         defenseValue, damage = EquipmentFactory._foldPrefixesIntoBase(base, prefixes)
 
@@ -221,7 +222,8 @@ class EquipmentFactory:
 
     @staticmethod
     def _rollAffixes(kind: str, count: int, poolKey: str, level: int, rarity: ItemRarity, tierBias: float, defenseType: Optional[str],
-                     market: bool, marketAffixChance: float, nonMarketTierBoost: int, marketUsed: int) -> Tuple[List[Affix], int]:
+                     market: bool, marketAffixChance: float, nonMarketTierBoost: int, marketUsed: int,
+                     fillAffixes: bool = False) -> Tuple[List[Affix], int]:
         """marketUsed is carried from prefixes into suffixes, so first market affix is guaranteed once across both"""
         affixes: List[Affix] = []
         excludedIds: Set[str] = set()
@@ -232,7 +234,7 @@ class EquipmentFactory:
             else:
                 affixPool = 'affixes'
 
-            affix = rollAffix(poolKey, kind, level, rarity, excludedIds, affixPool, tierBias, defenseType)
+            affix = rollAffix(poolKey, kind, level, rarity, excludedIds, affixPool, tierBias, defenseType, noEmpty=fillAffixes)
             if affix and affixPool == 'affixes' and nonMarketTierBoost > 0:
                 affix = EquipmentFactory.boostAffixTier(affix, nonMarketTierBoost) or affix
             if affix:

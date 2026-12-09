@@ -86,9 +86,9 @@
 
     "craft_growth_basic": {
         "name": "Nurturing Touch",
-        "description": "Use a Growth Rune.",
+        "description": "Use any Growth Rune.",
         "act": 4,
-        "trigger": {"event": "rune_used", "filter": {"category": "growth", "runeType": "growth"}, "target": 1},
+        "trigger": {"event": "rune_used", "filter": {"category": "growth"}, "target": 1},
         "rewards": {"gold": 50, "runes": [{"category": "growth", "runeType": "growth", "quantity": 1}]}
     },
     "craft_growth_greater": {
@@ -299,7 +299,7 @@
     },
     "true_max_mastery": {
         "name": "True Mastery",
-        "description": "Reach 35% Mastery on a single item, hard-capped at 40% - a target within reach of a maxed Overcharged mythic affix and dedicated grinding.",
+        "description": "Reach 35% Mastery on a single item.",
         "act": "endgame",
         "trigger": {"event": "state_check", "check": "max_item_mastery", "target": 35},
         "rewards": {"gold": 8000, "items": {"ascended_essence": 25}, "title": {"text": "the Perfectionist", "style": "suffix"}}

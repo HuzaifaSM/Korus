@@ -259,8 +259,7 @@ class Wretch(Player):
             bus.emit(Narration(f"[asc_bloodletter]Bloodletter: {attacker._name} takes {roundHalfUp(reflect)} Dark Damage from 5% of {self._name}'s Health lost this combat![/asc_bloodletter]"))
             attacker.damage(reflect, 'dark', attacker.combatUnit)
         elif self._ascendancy == 'Plaguebearer' and attacker.bloodSpike == 7:
-            attacker._logDamage(f"{self._name}'s Blood Spike (Plaguebearer)", percent=-0.2)
-            finalDamage = finalDamage * 0.8
+            hit.moreTaken(0.8, f"{self._name}'s Blood Spike (Plaguebearer)") # worded '20% Less Damage'
         elif self._ascendancy == 'Necrose':
             attacker.applyNecrosis()
             self.necrosisApplied += 1
@@ -350,8 +349,7 @@ class Wretch(Player):
                 healPerStack = fx.get('heal_per_stack', 0)
                 stacksConsumed = targetEntity.bloodSpike
                 targetEntity.bloodSpike = 0
-                self._logDamage(f"Consumed {stacksConsumed} Blood Spike (Exsanguinator)", percent=dmgPerStack * stacksConsumed)
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
+                hit.increase(dmgPerStack * stacksConsumed, f"Consumed {stacksConsumed} Blood Spike (Exsanguinator)")
                 healAmt = healPerStack * stacksConsumed
                 if healAmt > 0:
                     self.heal(healAmt, False)
@@ -419,25 +417,20 @@ class Wretch(Player):
                     self.heal(healAmt, False)
                 bus.emit(Narration(f"[asc_necrose]Necrose: {ability.name} harvests {stacksConsumed} Necrosis! +{bonus} Damage, healed {healAmt} HP.[/asc_necrose]"))
 
-        if self._health < (0.4 * self._maxHealth) and damageType == 'dark':
-            self._logDamage("Below 40% Health (Wretch)", percent=0.2)
-            damageDealt = damageDealt * 1.2
+        if self._health < (0.4 * self._maxHealth):
+            hit.increase(0.2, "Below 40% Health (Wretch)", ('dark',))
 
-        if self._ascendancy == 'Bloodletter' and self.under20LastTurn and damageType == 'dark':
-            self._logDamage("Below 20% Health (Bloodletter)", percent=0.3)
-            damageDealt = damageDealt * 1.3
+        if self._ascendancy == 'Bloodletter' and self.under20LastTurn:
+            hit.increase(0.3, "Below 20% Health (Bloodletter)", ('dark',))
 
         if self._ascendancy == 'Plaguebearer' and self.bloodScent > 0:
-            self._logDamage(f"Blood Scent ({self.bloodScent} stacks)", percent=0.1 * self.bloodScent)
-            damageDealt = damageDealt * (1 + (0.1 * self.bloodScent))
+            hit.increase(0.1 * self.bloodScent, f"Blood Scent ({self.bloodScent} stacks)")
 
         elif self._ascendancy == 'Necrose' and (self.bloodSpikeApplied > 0 or self.necrosisApplied > 0):
             total = self.bloodSpikeApplied + self.necrosisApplied
-            self._logDamage(f"Blood Spike + Necrosis Applied ({total}) (Necrose)", percent=0.02 * total)
-            damageDealt = damageDealt * (1 + (0.02 * total))
+            hit.increase(0.02 * total, f"Blood Spike + Necrosis Applied ({total}) (Necrose)")
             if self.rotTurns > 0:
-                self._logDamage("Rot (Necrose)", percent=0.25)
-                damageDealt = damageDealt * 1.25
+                hit.increase(0.25, "Rot (Necrose)")
 
         hit.damage = damageDealt
         hit.retype(damageType)
@@ -457,8 +450,7 @@ class Wretch(Player):
                 self.divineOtherworldDamageTaken += damageTaken
 
         if self._ascendancy == 'Necrose' and self.under40LastTurn:
-            attacker._logDamage(f"{self._name}'s Necrose (Below 40% Health)", percent=-0.05)
-            damageTaken = damageTaken * 0.95
+            hit.increaseTaken(-0.05, f"{self._name}'s Necrose (Below 40% Health)")
 
         hit.damage = damageTaken
         hit.retype(damageType)

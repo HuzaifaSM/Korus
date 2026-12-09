@@ -64,7 +64,7 @@ def runTutorial(game):
     
     Every class has their own set of unique mechanics, the [class_warrior]Warrior's Rage[/class_warrior] mechanic is one of the simpler mechanics, hence its use in this tutorial.
 
-    Every character also has [speed]Speed[/speed] (who acts first each round), [critical]Crit Chance[/critical]
+    Every character also has [speed]Speed[/speed] (how often you act), [critical]Crit Chance[/critical]
     and [critical]Crit Multi[/critical] (odds and size of a critical hit), and [armour]Armour[/armour]/[evasion]Evasion[/evasion]
     (reducing or avoiding incoming damage).
     """)
@@ -75,7 +75,7 @@ def runTutorial(game):
 
     A Training Dummy is about to attack. In combat, you'll pick an action each turn - Basic
     Attack (free) or one of your Abilities (costs Stamina, usually hits harder or does
-    something extra). Turn order is decided by Speed - whoever's faster goes first.
+    something extra). Turn order is decided purely by Speed - the faster you are, the more often you act, and the Turn Order bar shows who is next.
 
     Give it a shot.
     """)

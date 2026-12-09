@@ -46,6 +46,16 @@ def entityV1(data: dict):
         data.setdefault('rageEffect', data['rageEffeect'])
         del data['rageEffeect']
 
+@ENTITY.step(1)
+def entityV2(data: dict):
+    # enemy_quantity became enemy_rarity. Whatever was stored under the old name carries over to the new one
+    bonuses = (data.get('stats') or {}).get('Bonuses', {})
+    if 'enemy_quantity' in bonuses:
+        bonuses['enemy_rarity'] = bonuses.pop('enemy_quantity')
+    for modifier in data.get('modifiers') or []:
+        if modifier.get('stat') == 'enemy_quantity':
+            modifier['stat'] = 'enemy_rarity'
+
 @EQUIPMENT.step(0)
 def equipmentV1(data: dict):
     for slotData in data.get('prefixSlots', []) + data.get('suffixSlots', []):

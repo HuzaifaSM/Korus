@@ -1070,6 +1070,78 @@
                     "minLevel": 88,
                     "weight": 15,
                     "requiredClass": "Paladin"
+                },
+                "Scarred Cudgel": {
+                    "implicits": {
+                        "health_on_hit": 3,
+                        "crit_chance": 2,
+                        "crit_multi": 18
+                    },
+                    "damageMin": 8,
+                    "damageMax": 13,
+                    "minLevel": 20,
+                    "weight": 15,
+                    "requiredClass": "Husk"
+                },
+                "Scarred Knobkerrie": {
+                    "implicits": {
+                        "health_on_hit": 5,
+                        "crit_chance": 3,
+                        "crit_multi": 26
+                    },
+                    "damageMin": 12,
+                    "damageMax": 20,
+                    "minLevel": 32,
+                    "weight": 15,
+                    "requiredClass": "Husk"
+                },
+                "Scarred Bludgeon": {
+                    "implicits": {
+                        "health_on_hit": 8,
+                        "crit_chance": 4,
+                        "crit_multi": 35
+                    },
+                    "damageMin": 17,
+                    "damageMax": 28,
+                    "minLevel": 45,
+                    "weight": 15,
+                    "requiredClass": "Husk"
+                },
+                "Scarred Warclub": {
+                    "implicits": {
+                        "health_on_hit": 12,
+                        "crit_chance": 6,
+                        "crit_multi": 45
+                    },
+                    "damageMin": 24,
+                    "damageMax": 38,
+                    "minLevel": 58,
+                    "weight": 15,
+                    "requiredClass": "Husk"
+                },
+                "Scarred Pulveriser": {
+                    "implicits": {
+                        "health_on_hit": 18,
+                        "crit_chance": 7,
+                        "crit_multi": 55
+                    },
+                    "damageMin": 31,
+                    "damageMax": 51,
+                    "minLevel": 72,
+                    "weight": 15,
+                    "requiredClass": "Husk"
+                },
+                "Scarred Grindstone": {
+                    "implicits": {
+                        "health_on_hit": 26,
+                        "crit_chance": 9,
+                        "crit_multi": 68
+                    },
+                    "damageMin": 41,
+                    "damageMax": 66,
+                    "minLevel": 88,
+                    "weight": 15,
+                    "requiredClass": "Husk"
                 }
             },
             "claw": {
@@ -3063,6 +3135,114 @@
                 "implicits": {
                     "damage_reduction": 20
                 }
+            },
+            "Scabbed Brigandine": {
+                "implicits": {
+                    "hp_regen": 1
+                },
+                "parts": {
+                    "armour": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    },
+                    "evasion": {
+                        "defenseMin": 20,
+                        "defenseMax": 32
+                    }
+                },
+                "minLevel": 20,
+                "weight": 15,
+                "requiredClass": "Husk"
+            },
+            "Welted Brigandine": {
+                "implicits": {
+                    "hp_regen": 2
+                },
+                "parts": {
+                    "armour": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    },
+                    "evasion": {
+                        "defenseMin": 27,
+                        "defenseMax": 43
+                    }
+                },
+                "minLevel": 32,
+                "weight": 15,
+                "requiredClass": "Husk"
+            },
+            "Callused Brigandine": {
+                "implicits": {
+                    "hp_regen": 4
+                },
+                "parts": {
+                    "armour": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    },
+                    "evasion": {
+                        "defenseMin": 36,
+                        "defenseMax": 57
+                    }
+                },
+                "minLevel": 45,
+                "weight": 15,
+                "requiredClass": "Husk"
+            },
+            "Knotted Brigandine": {
+                "implicits": {
+                    "hp_regen": 6
+                },
+                "parts": {
+                    "armour": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    },
+                    "evasion": {
+                        "defenseMin": 46,
+                        "defenseMax": 73
+                    }
+                },
+                "minLevel": 58,
+                "weight": 15,
+                "requiredClass": "Husk"
+            },
+            "Gnarled Brigandine": {
+                "implicits": {
+                    "hp_regen": 9
+                },
+                "parts": {
+                    "armour": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    },
+                    "evasion": {
+                        "defenseMin": 59,
+                        "defenseMax": 94
+                    }
+                },
+                "minLevel": 72,
+                "weight": 15,
+                "requiredClass": "Husk"
+            },
+            "Fused Brigandine": {
+                "implicits": {
+                    "hp_regen": 14
+                },
+                "parts": {
+                    "armour": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    },
+                    "evasion": {
+                        "defenseMin": 77,
+                        "defenseMax": 125
+                    }
+                },
+                "minLevel": 88,
+                "weight": 15,
+                "requiredClass": "Husk"
             }
         },
         "armour_energy_shield": {
@@ -5458,6 +5638,17 @@
             "minLevel": 35,
             "weight": 15,
             "requiredClass": "Wretch"
+        },
+        "Scabbed Band": {
+            "implicits": {
+                "damage_reduction": {
+                    "min": 3,
+                    "max": 6
+                }
+            },
+            "minLevel": 35,
+            "weight": 15,
+            "requiredClass": "Husk"
         }
     },
     "amulet": {
@@ -5840,6 +6031,17 @@
             "minLevel": 35,
             "weight": 15,
             "requiredClass": "Spectre"
+        },
+        "Keloid Charm": {
+            "implicits": {
+                "hp_regen": {
+                    "min": 2,
+                    "max": 5
+                }
+            },
+            "minLevel": 35,
+            "weight": 15,
+            "requiredClass": "Husk"
         }
     },
     "sigil": {

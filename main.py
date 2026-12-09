@@ -4,6 +4,9 @@ from typing import List, Optional, Dict
 from sys import exit
 import random
 import subprocess
+from rich import box
+from rich.console import Group
+from rich.table import Table
 
 from scripts.player import Player, selectClass, deserialisePlayer
 from scripts.enemies.enemy import Enemy, createEnemy, rollEncounterClasses
@@ -19,6 +22,7 @@ from scripts.difficulty import Difficulty, setActiveDifficulty
 from scripts.help import Help
 from scripts.items.equipment import peekNextEquipmentId, setNextEquipmentId
 from scripts.dungeons.dungeonRun import DungeonRun
+from scripts.dungeons.loot import DungeonDefeat
 from scripts.korusFeedClient import ensureServerRunning, isServerRunning, listenForFeedEvents
 from scripts.paths import rootPath
 from scripts.presenters import installDefaultPresenters
@@ -31,7 +35,7 @@ from scripts.styles import (
     console, printHeader, printSeparator, pause, clearScreen,
     printWarning, printError, printInfo, printSuccess,
     displayDeath, displayVictory,
-    createAbilityTables, createCombatStatusTable, createEnemyPreview,
+    createAbilityTables, createCombatStatusTable, createTurnOrderStrip, createEnemyPreview,
     ReturnToMainMenu, GoToSaveMenu, checkGlobalCommand
 )
 from scripts.input.inputProvider import ask
@@ -46,6 +50,7 @@ class Game:
         self.debugAllowed = False
         self.areaLevel = 1
         self.battlesWon = 0
+        self.lootPool = None # a DungeonLootPool for as long as a dungeon run is under way
         self.debugger = Debugger(self)
         self.help = Help()
 
@@ -128,8 +133,7 @@ class Game:
                     continue
                 if 0 <= index < len(accounts):
                     accountId, name = accounts[index]
-                    self.accountId = accountId
-                    self.accountName = name
+                    self._selectAccount(accountId)
                     return True
                 printWarning("Invalid choice!")
                 pause()
@@ -191,7 +195,7 @@ class Game:
         if strandingCurrent and self.saveNum is not None:
             strandSave(self.saveNum, accountId)
 
-        deleteAccountAndSaves(self.saveNum, keepSaveNum=self.saveNum if strandingCurrent else None)
+        deleteAccountAndSaves(accountId, keepSaveNum=self.saveNum if strandingCurrent else None)
         printSuccess(f"Account '{name}' deleted.")
 
         if strandingCurrent:
@@ -208,7 +212,7 @@ class Game:
         settings = loadSettings()
         if 'lastUsedAccountId' in settings:
             accountId = settings['lastUsedAccountId']
-            validAccount = self.accountId is None or self.accountId == STRANDED_ACCOUNT_ID or loadAccount(accountId) is not None
+            validAccount = accountId is None or accountId == STRANDED_ACCOUNT_ID or loadAccount(accountId) is not None
             if validAccount:
                 self.accountId = accountId
                 self.accountName = self._accountDisplayName(accountId)
@@ -291,7 +295,7 @@ class Game:
                 printWarning("No saves found.")
                 pause()
                 return False
-            
+
             console.print("[dim]0.[/dim] [red]Cancel[/red]\n")
 
             saveNum = ask("[cyan]Enter save number to load:\n> [/cyan]").strip()
@@ -325,14 +329,15 @@ class Game:
         clearScreen()
         printHeader("New Game")
 
+        self.player = selectClass()
+
         console.print("\n[cyan]What are you called?[/cyan]")
         name = ask("[bold cyan]>[/bold cyan] ").strip()
         if not name:
             name = "The Hero"
 
+        self.player._name = name
         self.selectDifficulty()
-
-        self.player = selectClass(name)
         self.player._accountId = self.accountId
         self.camp = Camp(self.player)
         console.print(f"\n[success]The journey of {name} begins.[/success]")
@@ -430,8 +435,10 @@ class Game:
             else:
                 printHeader(f"{self.player.formatTitledName()} - Level {self.player._level} {self.player._ascendancy} ({self.player.className})")
 
+            leftLines = []
+
             dType = f"[{self.player._damageType}]{self.player._damageType.title()}[/{self.player._damageType}]"
-            console.print(f"[health]HP:[/health] {self.player._health}/{self.player._maxHealth} | "
+            leftLines.append(f"[health]HP:[/health] {self.player._health}/{self.player._maxHealth} | "
                           f"[damage]DMG:[/damage] {self.player._damage} | Type: {dType} | "
                           f"[critical]Crit Chance:[/critical] {self.player.critChance*100:.0f}% | [critical]Crit Damage:[/critical] {self.player.critMulti*100:.0f}% | "
                           f"[speed]SPD:[/speed] {self.player._speed:.2f}")
@@ -447,30 +454,48 @@ class Game:
             if blockChance > 0:
                 defParts.append(f"[cyan]Chance to Block:[/cyan] {blockChance}%")
             defStr = " | ".join(defParts)
-            console.print(f"{defStr}")
+            leftLines.append(defStr)
 
-            console.print(f"[xp]XP:[/xp] {self.player._xp}/{self.player._xpToNextLevel} | [gold1]Gold:[/gold1] {self.player._gold}")
-            console.print(f"\n[info]Area Level:[/info] {self.areaLevel} | [success]Battles Won:[/success] {self.battlesWon}")
+            leftLines.append(f"[xp]XP:[/xp] {self.player._xp}/{self.player._xpToNextLevel} | [gold1]Gold:[/gold1] {self.player._gold}")
+            leftLines.append(f"\n[info]Area Level:[/info] {self.areaLevel} | [success]Battles Won:[/success] {self.battlesWon}")
 
             difficultyDisplay = self.difficulty.getDisplayName()
             if self.hardcoreMode:
                 difficultyDisplay += " [bold red](HARDCORE)[/bold red]"
-            console.print(f"[info]Difficulty:[/info] {difficultyDisplay}")
+            leftLines.append(f"[info]Difficulty:[/info] {difficultyDisplay}")
 
-            printSeparator()
+            leftLines.append("")
 
-            console.print("[dim]0)[/dim] [red]Quit[/red]")
-            console.print("[dim]1)[/dim] [green]Explore[/green] [dim](Find Enemies)[dim]")
-            console.print("[dim]2)[/dim] [cyan]Player Menu[/cyan]")
-            console.print("[dim]3)[/dim] [bright_cyan]Go to Camp[/bright_cyan]")
-            console.print("[dim]4)[/dim] [grey58]Options Menu[/grey58]")
-            console.print("[dim]5.[/dim] [gold3]View Class Details[/gold3]")
-            console.print(f"[dim]7.[/dim] [bold magenta]Dungeons[/bold magenta] [dim]({len(self.player.dungeonMaps)} held)[/dim]")
-            if self.areaLevel > 1:
-                console.print("[dim]6.[/dim] [dark_red]Reduce Area Level by 1[/dark_red] [dim](Costs 3 Souls)[/dim]")
-            console.print("[dim]Save:[/dim] [purple3]Enter 'save' for the Save Menu[/purple3]")
+            leftLines.append("[dim]0)[/dim] [red]Quit[/red]")
+            leftLines.append("[dim]1)[/dim] [green]Explore[/green] [dim](Find Enemies)[/dim]")
+            leftLines.append("[dim]2)[/dim] [cyan]Player Menu[/cyan]")
+            leftLines.append("[dim]3)[/dim] [bright_cyan]Go to Camp[/bright_cyan]")
+            leftLines.append("[dim]4)[/dim] [grey58]Options Menu[/grey58]")
+            leftLines.append("[dim]5)[/dim] [gold3]View Class Details[/gold3]")
+            leftLines.append(f"[dim]6)[/dim] [bold magenta]Dungeons[/bold magenta] [dim]({len(self.player.dungeonMaps)} held)[/dim]")
+            leftLines.append("[dim]Save:[/dim] [purple3]Enter 'save' for the Save Menu. Enter 'qsave' to Quick Save your current save.[/purple3]")
             if self.camp.campfire.level > 0:
-                console.print(f"[dim]Heal[/dim] [red]Enter 'heal' to use Campfire heal[/red] [dim](Current Supplies: {self.camp.campfire.supplies})")
+                leftLines.append(f"[dim]Heal[/dim] [red]Enter 'heal' to use Campfire heal[/red] [dim](Current Supplies: {self.camp.campfire.supplies})[/dim]")
+
+            # Right column: top row = active bounties, bottom row = zone map
+            bountyLines = []
+            for bounty in self.camp.questBoard.activeBounties:
+                bountyLines.append(f"[bold]{bounty['name']}[/bold] [dim]({min(bounty['progress'], bounty['target'])}/{bounty['target']})[/dim]")
+                bountyLines.append(f"  [dim]{bounty['description']} - {bounty['creditsReward']} Credits[/dim]")
+            if not bountyLines:
+                bountyLines.append("[dim]No active bounties.[/dim]")
+            bountyLines.insert(0, "[dim]Enter 'bounties' to open the Bounties tab[/dim]\n")
+
+            rightTable = Table(show_header=False, box=box.SIMPLE, expand=True, padding=(0, 1))
+            rightTable.add_column(ratio=1)
+            rightTable.add_row(Group("[success]Active Bounties[/success]", "\n".join(bountyLines)))
+            rightTable.add_row("")  # Reserved for the zone map
+
+            menuTable = Table(show_header=False, box=box.ROUNDED, expand=True, padding=(0, 1))
+            menuTable.add_column(ratio=3, vertical="top")
+            menuTable.add_column(ratio=2, vertical="top")
+            menuTable.add_row("\n".join(leftLines), rightTable)
+            console.print(menuTable)
 
             choice = ask("\n[bold cyan]>[/bold cyan] ").strip()
 
@@ -506,6 +531,13 @@ class Game:
                     self.camp.campfire.rest()
                     pause()
                     continue
+            elif choice.lower() in ('bounties', 'bounty'):
+                self.camp.questBoard.bountiesMenu()
+                continue
+            elif choice.lower() == 'qsave':
+                if self.saveNum is not None:
+                    save(self, self.saveNum, self.accountId, quickSave=True)
+                    continue
             try:
                 choice = int(choice)
                 match choice:
@@ -531,16 +563,6 @@ class Game:
                         console.print(ascStr)
                         pause()
                     case 6:
-                        if self.areaLevel > 1:
-                            playerSouls = self.player.getItem('soul')
-                            if playerSouls >= 3:
-                                self.player.removeItem('soul', 3)
-                                self.areaLevel -= 1
-                                printSuccess("Area Level successfully reduced by 1!")
-                            else:
-                                printWarning(f"Not enough Souls! You currently have {playerSouls}/3 Souls.")
-                            pause()
-                    case 7:
                         self.dungeonsMenu()
                     case _:
                         printError("\nInvalid choice.\n")
@@ -565,7 +587,7 @@ class Game:
 
             printSeparator()
             for i, dungeonMap in enumerate(self.player.dungeonMaps, 1):
-                console.print(f"[dim]{i}.[/dim] [rarity]{dungeonMap.name}[/rarity] [dim]({dungeonMap.rarity.value.title()}, Tier {dungeonMap.tier}, Level {dungeonMap.level}, {dungeonMap.floorCount} Floors)[/dim]")
+                console.print(f"[dim]{i}.[/dim] {dungeonMap.styledName} [dim](Level {dungeonMap.level}, {dungeonMap.floorCount} Floors)[/dim]")
             console.print("[dim]0.[/dim] Return")
 
             choice = ask("\n[cyan]>[/cyan] ").strip()
@@ -762,6 +784,8 @@ class Game:
                     console.print("[warning]Enemies will be stronger, and rewards will be greater...[/warning]")
             self.victory(enemies, waveEncounter, lootBonus)
         elif result == "defeat":
+            if self.lootPool is not None and not self.hardcoreMode:
+                raise DungeonDefeat() # dying in a dungeon only costs the haul. Hardcore characters still die for real
             clearScreen()
             displayDeath()
             console.print("[error]You have been defeated...[/error]")
@@ -857,9 +881,6 @@ class Game:
 
     def generateEnemies(self, waveEncounter: bool = False, lootBonus: int = 0) -> List[Enemy]:
         numEnemies = random.randint(min(3, max(1, 1 + (self.player._level + self.areaLevel) // 40)), min(1 + (self.player._level + self.areaLevel) //25, 8))
-        enemyBonus = self.player._stats['Bonuses']['enemy_quantity']
-        multiplier = 1 + (enemyBonus / 100)
-        numEnemies = min(8, int(numEnemies * multiplier)) # hard cap at 8 enemies
         numEnemies = max(2, numEnemies) # every fight has at least 2 enemies
 
         enemies = []
@@ -871,11 +892,12 @@ class Game:
 
         rarity = (self.player._stats['Bonuses']["item_rarity"] + self.player._getExtraBonuses('item_rarity') + lootBonus) / 100
         quantity = (self.player._stats['Bonuses']["item_quantity"] + self.player._getExtraBonuses('item_quantity') + lootBonus) / 100
+        enemyRarity = self.player._stats['Bonuses']['enemy_rarity'] / 100 # already includes temporary and permanent modifiers
 
         encounterClasses = rollEncounterClasses(numEnemies)
         for enemyClass in encounterClasses:
             enemies.append(createEnemy(enemyLevel, difficulty, rarity, quantity, self.player.className, self.player._name,
-                                        enemyClass=enemyClass, groupSize=numEnemies, playerLevel=self.player._level))
+                                        enemyClass=enemyClass, groupSize=numEnemies, playerLevel=self.player._level, enemyRarityBonus=enemyRarity))
 
         return enemies
 
@@ -890,6 +912,7 @@ class Game:
 
     def startCombat(self, enemies: List[Enemy], affectsOverworldProgression: bool = True):
         self._combatAffectsOverworldProgression = affectsOverworldProgression
+        self.playerFledCombat = False
         clearScreen()
         printHeader("Combat Start")
 
@@ -938,7 +961,10 @@ class Game:
         while True:
             clearScreen()
             printHeader(f"Your Turn: Round {self.combatManager.turnNumber}")
-            createCombatStatusTable(self.player, enemies)
+            intents = {e: self.combatManager.describeIntent(e) for e in enemies if not e._isDead}
+            console.print(createTurnOrderStrip(self.combatManager.timeline.project(), self.player, enemies))
+            console.print()
+            createCombatStatusTable(self.player, enemies, intents)
 
             aliveEnemies = [e for e in enemies if not e._isDead]
 
@@ -1001,6 +1027,7 @@ class Game:
                 continue
             elif action.lower() == 'f':
                 console.print("[red]Fled from battle.[/red]")
+                self.playerFledCombat = True
                 self.combatManager.battleActive = False
                 self.player.onCombatEnd()
                 self.player._mythicDispatch('onCombatEnd')
@@ -1063,7 +1090,7 @@ class Game:
         enemy = currentUnit.entity
 
         clearScreen()
-        printHeader(f"{enemy._name}'s Turn")
+        printHeader(f"{enemy.styledName}'s Turn")
 
         player = [self.player] if not self.player._isDead else []
 
@@ -1072,6 +1099,19 @@ class Game:
 
         pause()
         self.combatManager.nextTurn()
+
+    def _stashDungeonLoot(self, pool, gold: int, resources: Dict[str, int], equipment: list, runes: list, dungeonMaps: list, campGoods: Dict[str, int]):
+        pool.addGold(gold)
+        for resource, amount in resources.items():
+            pool.addResource(resource, amount)
+        for name, amount in campGoods.items():
+            pool.addCamp(name, amount)
+        for piece in equipment:
+            pool.addEquipment(piece)
+        for category, runeType in runes:
+            pool.addRune(category, runeType)
+        for dungeonMap in dungeonMaps:
+            pool.addMap(dungeonMap)
 
     def victory(self, enemies: List[Enemy], waveEncounter: bool = False, lootBonus: int = 0):
         clearScreen()
@@ -1130,9 +1170,13 @@ class Game:
         if waveEncounter:
             bonusRuneCap = (self.player._level // 20) + (self.areaLevel // 15)
             bonusRuneCount = random.randint(3, max(4, min(10, bonusRuneCap)))
-            allRunes.extend(rollGuaranteedRunes(self.player._level, bonusRuneCount))
+            allRunes.extend(rollGuaranteedRunes(self.player._level, bonusRuneCount, marketSafe=True))
 
-        xpBonus = self.player._stats['Bonuses']['xp_gain'] + lootBonus
+        pool = self.lootPool
+        if pool is not None:
+            totalXp = round(totalXp * pool.rewardMultiplier)
+
+        xpBonus = self.player._stats['Bonuses']['xp_gain'] + lootBonus + (pool.effects.get('experience', 0) if pool is not None else 0)
         if xpBonus > 0:
             effectiveBonus = xpBonus / (1.5 + (xpBonus / 100))
             xpModifier = effectiveBonus / 100
@@ -1151,6 +1195,13 @@ class Game:
 
         bus.emit(Narration("\n[gold1 bold]=== Rewards ===[/gold1 bold]"))
         self.player.gainExperience(totalXp)
+
+        if pool is not None: # inside a dungeon nothing but experience is yours until the run ends
+            self._stashDungeonLoot(pool, totalGold, allLoot, allEquipment, allRunes, allDungeonMaps,
+                                   {'supplies': supplies, 'blueprints': blueprints, 'fuel': fuel, 'tradeVouchers': tradeVouchers})
+            self.camp.campfire.applyHeal()
+            return
+
         self.player.gainGold(totalGold)
 
         if supplies > 0:
@@ -1221,7 +1272,7 @@ class Game:
             bus.emit(Narration(f"\n[cyan bold]=== Dungeon Maps ===[/cyan bold]"))
             for dungeonMap in allDungeonMaps:
                 self.player.dungeonMaps.append(dungeonMap)
-                bus.emit(Narration(f"  [rarity]{dungeonMap.name}[/rarity] [dim]({dungeonMap.rarity.value.title()}, Tier {dungeonMap.tier}, Level {dungeonMap.level})[/dim]"))
+                bus.emit(Narration(f"  {dungeonMap.styledName} [dim](Level {dungeonMap.level})[/dim]"))
 
         self.camp.campfire.applyHeal()
 

@@ -22,6 +22,7 @@ KORUS_THEME = Theme({
     "epic": "magenta",
     "legendary": "gold1 bold",
     "mythic": "deep_pink3 bold",
+    "boss": "#a30f1c bold",
     "blank": "thistle1 bold underline",
 
     "ability": "dim cyan",
@@ -233,7 +234,7 @@ KEYWORDS: Dict[str, str] = {
     "Chance To Multihit": "multihit", "Added Multihits": "multihit", "Multihit": "multihit",
     "Ailment Avoidance": "resistance", "Stun Avoidance": "cc", "Defenses": "resistance",
     "Durability": "durability",
-    "Item Quantity": "loot", "Item Rarity": "loot", "Enemy Quantity": "loot",
+    "Item Quantity": "loot", "Item Rarity": "loot", "Enemy Rarity": "loot",
     "Entropy": "entropy",
     "Cleave": "damage", "Thorns": "damage",
 
@@ -392,6 +393,7 @@ RARITY_COLOURS = {
     "epic": "epic",
     "legendary": "legendary",
     "unique": "unique",
+    "boss": "boss",
 }
 
 DAMAGE_TYPE_COLOURS = {
@@ -503,9 +505,13 @@ def formatDamageValue(damage: int) -> str:
     else:
         return 'red3 bold underline'
 
+def formatDamageParts(parts: Dict[str, int]) -> str:
+    """e.g. '18 Fire + 10 Physical', each part in its damage type's colour"""
+    return " + ".join(f"{amount} [{damageType}]{damageType.title()}[/{damageType}]" for damageType, amount in sorted(parts.items(), key=lambda item: -item[1]))
+
 def formatDamageBreakdown(baseDamage: int, log: List, finalDamage: int, damageType: str) -> List[str]:
     dmgTypeFormatted = f"[{damageType}]{damageType.title()}[/{damageType}]"
-    lines = [f"[damage]Dealt {roundHalfUp(baseDamage)} {dmgTypeFormatted} Damage.[/damage]"] # damage is a decimal until it is dealt, so round it for display
+    lines = [f"[damage]Damage breakdown:[/damage] [dim]base[/dim] {roundHalfUp(baseDamage)} {dmgTypeFormatted}"] # damage is a decimal until it is dealt, so round it for display
     for reason, flat, percent in log:
         if percent:
             verb = "Increased" if percent > 0 else "Reduced"
@@ -823,18 +829,24 @@ def printWarning(message: str):
 def printError(message: str):
     bus.emit(Narration(f"[error]{message}[/error]"))
 
-def displayResourceCost(required: dict, current: dict) -> Table:
+def displayResourceCost(required: dict, current: dict, gold: int, level: int) -> Table:
     table = Table(box=box.SIMPLE, show_header=False)
     table.add_column("Status", style="white", width=3)
     table.add_column("Resource", style="cyan")
     table.add_column("Amount", justify="right", style="white")
     
     for resource, amount in required.items():
-        if resource != 'description':
+        if resource == 'description':
+            continue
+        elif resource == 'gold':
+            has = gold
+        elif resource == 'level':
+            has = level
+        else:
             has = current.get(resource, 0)
-            status = "[success]✓[/success]" if has >= amount else "[error]✗[/error]"
-            table.add_row(status, resource, f"{has}/{amount}")
-    
+        status = "[success]✓[/success]" if has >= amount else "[error]✗[/error]"
+        table.add_row(status, resource.title(), f"{has}/{amount}")
+
     return table
 
 def createEnemyPreview(enemies: List) -> Table:
@@ -847,7 +859,8 @@ def createEnemyPreview(enemies: List) -> Table:
 
     for enemy in enemies:
         lines = []
-        lines.append(f"{enemy.rarity.value.title()} [bold red]{enemy._name}[/bold red]")
+        rarityColour = RARITY_COLOURS.get(enemy.rarity.value, 'white') # rarity is shown by colour only, never written out
+        lines.append(f"[bold {rarityColour}]{enemy._name}[/bold {rarityColour}]")
         classStyle = enemy.className.value
         subStr = ""
         subStyle = ""
@@ -1092,20 +1105,33 @@ def formatEntityMechanics(entity, col: list) -> list:
 
     return col
 
-def createCombatStatusTable(player, enemies: List) -> Table:
+def createTurnOrderStrip(slots, player, enemies: List) -> str:
+    """One line showing who acts next, soonest first. Enemies are labelled by their column number in the status table"""
+    aliveEnemies = [e for e in enemies if not e._isDead]
+    parts = []
+    for slot in slots:
+        entity = slot.unit.entity
+        if entity is player:
+            parts.append("[bold green]You[/bold green]")
+        elif entity in aliveEnemies:
+            parts.append(f"[red]E{aliveEnemies.index(entity) + 1}[/red]")
+    return "[bold cyan]Turn Order:[/bold cyan] " + " [dim]>[/dim] ".join(parts)
+
+def createCombatStatusTable(player, enemies: List, intents: dict = None) -> Table:
+    intents = intents or {}
     aliveEnemies = [e for e in enemies if not e._isDead]
     maxEntitiesPerRow = 5
 
     def createEntityColumn(entity, isPlayer=False):
         col = []
-        style = "green" if isPlayer else "red"
+        style = "green" if isPlayer else RARITY_COLOURS.get(entity.rarity.value, "red")
 
-        col.append(f"[bold {style}]{entity._name}[/bold {style}] [dim](Lvl. {entity._level})[/dim]")
+        col.append(f"[bold {style}]{entity._name}[/bold {style}]")
         ascStyle = ""
         ascStr = ""
         if entity._ascendancy is not None:
             ascStyle = entity._ascendancy.lower() if isPlayer else entity._ascendancy.value
-            ascStr = f" | [bold]{'Ascendancy' if isPlayer else 'Subclass'}:[/bold] {ascStyle if isPlayer else ascStyle.replace('_', ' ').title()}"
+            ascStr = f" | [bold]{'Ascendancy' if isPlayer else 'Subclass'}:[/bold] {ascStyle.title() if isPlayer else ascStyle.replace('_', ' ').title()}"
         classStyle = f"class_{entity.className.lower()}" if isPlayer else entity.className.value
         className = entity.className if isPlayer else classStyle.replace('_', ' ').title()
         if ascStyle and ascStr:
@@ -1144,6 +1170,8 @@ def createCombatStatusTable(player, enemies: List) -> Table:
         col.append(f"[damage]DMG:[/damage] {entity._damage} | Type: [{entity._damageType}]{entity._damageType.title()}[/{entity._damageType}]")
         col.append(f"[critical]Crit Chance:[/critical] {entity.critChance*100:.0f}% | [critical]Crit DMG:[/critical] {entity.critMulti*100:.0f}%")
         col.append(f"[speed]SPD:[/speed] {entity._speed if not isPlayer else f'{entity._speed:.2f}'}")
+        if not isPlayer:
+            col.append(f"[bold]Intent:[/bold] {intents.get(entity) or '[dim]Not acting before your next turn[/dim]'}")
 
         if isPlayer:
             col = formatPlayerMechanics(entity, col)

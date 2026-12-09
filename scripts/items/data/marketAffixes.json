@@ -1279,42 +1279,42 @@
                         "min": 2,
                         "max": 4,
                         "weight": 900,
-                        "name": "Draining"
+                        "name": "of Draining"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 4,
                         "max": 6,
                         "weight": 720,
-                        "name": "Leeching"
+                        "name": "of Leeching"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 6,
                         "max": 9,
                         "weight": 540,
-                        "name": "Consuming"
+                        "name": "of Consumption"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 9,
                         "max": 13,
                         "weight": 360,
-                        "name": "Devouring"
+                        "name": "of Devouring"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 13,
                         "max": 18,
                         "weight": 180,
-                        "name": "Feasting"
+                        "name": "of Feasting"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 18,
                         "max": 24,
                         "weight": 70,
-                        "name": "Vampiric"
+                        "name": "of Vampirism"
                     }
                 }
             },
@@ -1331,42 +1331,42 @@
                         "min": 2,
                         "max": 4,
                         "weight": 900,
-                        "name": "Absorbing"
+                        "name": "of Absorbing"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 4,
                         "max": 6,
                         "weight": 720,
-                        "name": "Assimilating"
+                        "name": "of Assimilation"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 6,
                         "max": 9,
                         "weight": 540,
-                        "name": "Usurping"
+                        "name": "of the Usurper"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 9,
                         "max": 13,
                         "weight": 360,
-                        "name": "Plundering"
+                        "name": "of Plundering"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 13,
                         "max": 18,
                         "weight": 180,
-                        "name": "Inheriting"
+                        "name": "of Inheritance"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 18,
                         "max": 24,
                         "weight": 70,
-                        "name": "Transcendent"
+                        "name": "of Transcendence"
                     }
                 }
             },
@@ -1383,42 +1383,42 @@
                         "min": 2,
                         "max": 4,
                         "weight": 900,
-                        "name": "Focusing"
+                        "name": "of Focus"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 4,
                         "max": 6,
                         "weight": 720,
-                        "name": "Honing"
+                        "name": "of Honing"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 6,
                         "max": 9,
                         "weight": 540,
-                        "name": "Sharpening"
+                        "name": "of Sharpening"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 9,
                         "max": 13,
                         "weight": 360,
-                        "name": "Perfecting"
+                        "name": "of Perfection"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 13,
                         "max": 18,
                         "weight": 180,
-                        "name": "Mastering"
+                        "name": "of Mastery"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 18,
                         "max": 24,
                         "weight": 70,
-                        "name": "Flawless"
+                        "name": "of Flawlessness"
                     }
                 }
             },
@@ -1435,42 +1435,42 @@
                         "min": 2,
                         "max": 4,
                         "weight": 900,
-                        "name": "Amplifying"
+                        "name": "of Amplification"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 4,
                         "max": 6,
                         "weight": 720,
-                        "name": "Intensifying"
+                        "name": "of Intensity"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 6,
                         "max": 9,
                         "weight": 540,
-                        "name": "Empowering"
+                        "name": "of Empowering"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 9,
                         "max": 13,
                         "weight": 360,
-                        "name": "Overwhelming"
+                        "name": "of Overwhelm"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 13,
                         "max": 18,
                         "weight": 180,
-                        "name": "Cataclysmic"
+                        "name": "of Cataclysm"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 18,
                         "max": 24,
                         "weight": 70,
-                        "name": "Absolute"
+                        "name": "of the Absolute"
                     }
                 }
             },
@@ -2846,42 +2846,42 @@
                         "min": 1,
                         "max": 2,
                         "weight": 900,
-                        "name": "Draining"
+                        "name": "of Draining"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 2,
                         "max": 4,
                         "weight": 720,
-                        "name": "Leeching"
+                        "name": "of Leeching"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 4,
                         "max": 5,
                         "weight": 540,
-                        "name": "Consuming"
+                        "name": "of Consumption"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 5,
                         "max": 8,
                         "weight": 360,
-                        "name": "Devouring"
+                        "name": "of Devouring"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 8,
                         "max": 11,
                         "weight": 180,
-                        "name": "Feasting"
+                        "name": "of Feasting"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 11,
                         "max": 14,
                         "weight": 70,
-                        "name": "Vampiric"
+                        "name": "of Vampirism"
                     }
                 }
             },
@@ -2898,42 +2898,42 @@
                         "min": 1,
                         "max": 2,
                         "weight": 900,
-                        "name": "Absorbing"
+                        "name": "of Absorbing"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 2,
                         "max": 4,
                         "weight": 720,
-                        "name": "Assimilating"
+                        "name": "of Assimilation"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 4,
                         "max": 5,
                         "weight": 540,
-                        "name": "Usurping"
+                        "name": "of the Usurper"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 5,
                         "max": 8,
                         "weight": 360,
-                        "name": "Plundering"
+                        "name": "of Plundering"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 8,
                         "max": 11,
                         "weight": 180,
-                        "name": "Inheriting"
+                        "name": "of Inheritance"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 11,
                         "max": 14,
                         "weight": 70,
-                        "name": "Transcendent"
+                        "name": "of Transcendence"
                     }
                 }
             },
@@ -2950,42 +2950,42 @@
                         "min": 1,
                         "max": 2,
                         "weight": 900,
-                        "name": "Focusing"
+                        "name": "of Focus"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 2,
                         "max": 4,
                         "weight": 720,
-                        "name": "Honing"
+                        "name": "of Honing"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 4,
                         "max": 5,
                         "weight": 540,
-                        "name": "Sharpening"
+                        "name": "of Sharpening"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 5,
                         "max": 8,
                         "weight": 360,
-                        "name": "Perfecting"
+                        "name": "of Perfection"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 8,
                         "max": 11,
                         "weight": 180,
-                        "name": "Mastering"
+                        "name": "of Mastery"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 11,
                         "max": 14,
                         "weight": 70,
-                        "name": "Flawless"
+                        "name": "of Flawlessness"
                     }
                 }
             },
@@ -3002,42 +3002,42 @@
                         "min": 1,
                         "max": 2,
                         "weight": 900,
-                        "name": "Amplifying"
+                        "name": "of Amplification"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 2,
                         "max": 4,
                         "weight": 720,
-                        "name": "Intensifying"
+                        "name": "of Intensity"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 4,
                         "max": 5,
                         "weight": 540,
-                        "name": "Empowering"
+                        "name": "of Empowering"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 5,
                         "max": 8,
                         "weight": 360,
-                        "name": "Overwhelming"
+                        "name": "of Overwhelm"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 8,
                         "max": 11,
                         "weight": 180,
-                        "name": "Cataclysmic"
+                        "name": "of Cataclysm"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 11,
                         "max": 14,
                         "weight": 70,
-                        "name": "Absolute"
+                        "name": "of the Absolute"
                     }
                 }
             },
@@ -3842,42 +3842,42 @@
                         "min": 1,
                         "max": 2,
                         "weight": 900,
-                        "name": "Adapting"
+                        "name": "of Adapting"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 2,
                         "max": 3,
                         "weight": 720,
-                        "name": "Hardening"
+                        "name": "of Hardening"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 3,
                         "max": 5,
                         "weight": 540,
-                        "name": "Tempering"
+                        "name": "of Tempering"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 5,
                         "max": 7,
                         "weight": 360,
-                        "name": "Fortifying"
+                        "name": "of Fortification"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 7,
                         "max": 10,
                         "weight": 180,
-                        "name": "Immunising"
+                        "name": "of Immunity"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 10,
                         "max": 14,
                         "weight": 70,
-                        "name": "Unbreakable"
+                        "name": "of the Unbreakable"
                     }
                 }
             },
@@ -4884,42 +4884,42 @@
                         "min": 2,
                         "max": 4,
                         "weight": 900,
-                        "name": "Callused"
+                        "name": "of Calluses"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 4,
                         "max": 6,
                         "weight": 720,
-                        "name": "Numbing"
+                        "name": "of Numbing"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 6,
                         "max": 9,
                         "weight": 540,
-                        "name": "Hardened"
+                        "name": "of Hardening"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 9,
                         "max": 13,
                         "weight": 360,
-                        "name": "Stoic"
+                        "name": "of Stoicism"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 13,
                         "max": 18,
                         "weight": 180,
-                        "name": "Unfeeling"
+                        "name": "of the Unfeeling"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 18,
                         "max": 24,
                         "weight": 70,
-                        "name": "Indomitable"
+                        "name": "of the Indomitable"
                     }
                 }
             },
@@ -5927,42 +5927,42 @@
                         "min": 5,
                         "max": 10,
                         "weight": 900,
-                        "name": "Efficient"
+                        "name": "of Efficiency"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 11,
                         "max": 18,
                         "weight": 720,
-                        "name": "Economical"
+                        "name": "of Economy"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 19,
                         "max": 28,
                         "weight": 540,
-                        "name": "Sparing"
+                        "name": "of Sparring"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 29,
                         "max": 40,
                         "weight": 360,
-                        "name": "Conservative"
+                        "name": "of Conservation"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 41,
                         "max": 55,
                         "weight": 180,
-                        "name": "Frugal"
+                        "name": "of Frugality"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 56,
                         "max": 72,
                         "weight": 70,
-                        "name": "Boundless"
+                        "name": "of Boundlessness"
                     }
                 }
             },
@@ -6929,42 +6929,42 @@
                         "min": 8,
                         "max": 15,
                         "weight": 900,
-                        "name": "Desperate"
+                        "name": "of Desperation"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 16,
                         "max": 25,
                         "weight": 720,
-                        "name": "Fleeing"
+                        "name": "of Fleeing"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 26,
                         "max": 38,
                         "weight": 540,
-                        "name": "Panicked"
+                        "name": "of Panic"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 39,
                         "max": 55,
                         "weight": 360,
-                        "name": "Adrenal"
+                        "name": "of Adrenaline"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 56,
                         "max": 75,
                         "weight": 180,
-                        "name": "Frantic"
+                        "name": "of the Frantic"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 76,
                         "max": 100,
                         "weight": 70,
-                        "name": "Survivalist"
+                        "name": "of the Survivalist"
                     }
                 }
             },
@@ -7523,42 +7523,42 @@
                         "min": 2,
                         "max": 4,
                         "weight": 900,
-                        "name": "Liberating"
+                        "name": "of Liberation"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 5,
                         "max": 8,
                         "weight": 720,
-                        "name": "Freeing"
+                        "name": "of Freedom"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 9,
                         "max": 14,
                         "weight": 540,
-                        "name": "Releasing"
+                        "name": "of Release"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 15,
                         "max": 22,
                         "weight": 360,
-                        "name": "Absolving"
+                        "name": "of Absolution"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 23,
                         "max": 32,
                         "weight": 180,
-                        "name": "Redeeming"
+                        "name": "of Redemption"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 33,
                         "max": 45,
                         "weight": 70,
-                        "name": "Ascendant"
+                        "name": "of Ascendance"
                     }
                 }
             },
@@ -7575,42 +7575,42 @@
                         "min": 2,
                         "max": 4,
                         "weight": 900,
-                        "name": "Exploiting"
+                        "name": "of Exploiting"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 4,
                         "max": 6,
                         "weight": 720,
-                        "name": "Punishing"
+                        "name": "of Punishiment"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 6,
                         "max": 9,
                         "weight": 540,
-                        "name": "Capitalising"
+                        "name": "of Capitalising"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 9,
                         "max": 13,
                         "weight": 360,
-                        "name": "Vindictive"
+                        "name": "of Vindication"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 13,
                         "max": 18,
                         "weight": 180,
-                        "name": "Merciless"
+                        "name": "of Mercilessness"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 18,
                         "max": 24,
                         "weight": 70,
-                        "name": "Absolute"
+                        "name": "of the Absolute"
                     }
                 }
             },
@@ -8136,42 +8136,42 @@
                         "min": 8,
                         "max": 15,
                         "weight": 900,
-                        "name": "Nourishing"
+                        "name": "of Nourishment"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 16,
                         "max": 25,
                         "weight": 720,
-                        "name": "Potent"
+                        "name": "of Potency"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 26,
                         "max": 38,
                         "weight": 540,
-                        "name": "Concentrated"
+                        "name": "of Concentration"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 39,
                         "max": 55,
                         "weight": 360,
-                        "name": "Refined"
+                        "name": "of Refine"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 56,
                         "max": 75,
                         "weight": 180,
-                        "name": "Distilled"
+                        "name": "of the Distilled"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 76,
                         "max": 100,
                         "weight": 70,
-                        "name": "Transcendent"
+                        "name": "of Transcendence"
                     }
                 }
             },
@@ -9138,42 +9138,42 @@
                         "min": 8,
                         "max": 15,
                         "weight": 900,
-                        "name": "Bracing"
+                        "name": "of Bracing"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 16,
                         "max": 25,
                         "weight": 720,
-                        "name": "Recovering"
+                        "name": "of Recovery"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 26,
                         "max": 38,
                         "weight": 540,
-                        "name": "Sustaining"
+                        "name": "of Sustainability"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 39,
                         "max": 55,
                         "weight": 360,
-                        "name": "Enduring"
+                        "name": "of Endurance"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 56,
                         "max": 75,
                         "weight": 180,
-                        "name": "Fortifying"
+                        "name": "of Fortification"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 76,
                         "max": 100,
                         "weight": 70,
-                        "name": "Everlasting"
+                        "name": "of the Everlasting"
                     }
                 }
             },
@@ -9190,42 +9190,42 @@
                         "min": 1,
                         "max": 2,
                         "weight": 900,
-                        "name": "Mirroring"
+                        "name": "of Mirroring"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 3,
                         "max": 5,
                         "weight": 720,
-                        "name": "Rebounding"
+                        "name": "of Rebound"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 6,
                         "max": 9,
                         "weight": 540,
-                        "name": "Deflecting"
+                        "name": "of Deflection"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 10,
                         "max": 14,
                         "weight": 360,
-                        "name": "Returning"
+                        "name": "of Returning"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 15,
                         "max": 20,
                         "weight": 180,
-                        "name": "Repelling"
+                        "name": "of Repelling"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 21,
                         "max": 28,
                         "weight": 70,
-                        "name": "Vindicating"
+                        "name": "of Vindication"
                     }
                 }
             },
@@ -9931,42 +9931,42 @@
                         "min": 1,
                         "max": 2,
                         "weight": 900,
-                        "name": "Piercing"
+                        "name": "of Piercing"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 3,
                         "max": 5,
                         "weight": 720,
-                        "name": "Penetrating"
+                        "name": "of Penetration"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 6,
                         "max": 9,
                         "weight": 540,
-                        "name": "Breaching"
+                        "name": "of Breaching"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 10,
                         "max": 14,
                         "weight": 360,
-                        "name": "Shattering"
+                        "name": "of Shattering"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 15,
                         "max": 20,
                         "weight": 180,
-                        "name": "Unraveling"
+                        "name": "of Unraveling"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 21,
                         "max": 28,
                         "weight": 70,
-                        "name": "Absolute"
+                        "name": "of the Absolute"
                     }
                 }
             },
@@ -9982,42 +9982,42 @@
                         "min": 2,
                         "max": 4,
                         "weight": 900,
-                        "name": "Chaotic"
+                        "name": "of Chaos"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 5,
                         "max": 8,
                         "weight": 720,
-                        "name": "Volatile"
+                        "name": "of Volatility"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 9,
                         "max": 14,
                         "weight": 540,
-                        "name": "Unstable"
+                        "name": "of Instability"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 15,
                         "max": 22,
                         "weight": 360,
-                        "name": "Erratic"
+                        "name": "of the Erratic"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 23,
                         "max": 32,
                         "weight": 180,
-                        "name": "Unpredictable"
+                        "name": "of Unpredictability"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 33,
                         "max": 45,
                         "weight": 70,
-                        "name": "Entropic"
+                        "name": "of Entropy"
                     }
                 }
             },
@@ -10753,42 +10753,42 @@
                         "min": 1,
                         "max": 2,
                         "weight": 900,
-                        "name": "Mirroring"
+                        "name": "of Mirroring"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 3,
                         "max": 5,
                         "weight": 720,
-                        "name": "Rebounding"
+                        "name": "of Rebounding"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 6,
                         "max": 9,
                         "weight": 540,
-                        "name": "Returning"
+                        "name": "of Returning"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 10,
                         "max": 14,
                         "weight": 360,
-                        "name": "Repelling"
+                        "name": "of Repelling"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 15,
                         "max": 20,
                         "weight": 180,
-                        "name": "Vindicating"
+                        "name": "of Vindicating"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 21,
                         "max": 28,
                         "weight": 70,
-                        "name": "Absolute"
+                        "name": "of the Absolute"
                     }
                 }
             },
@@ -10805,42 +10805,42 @@
                         "min": 10,
                         "max": 20,
                         "weight": 900,
-                        "name": "Bracing"
+                        "name": "of Bracing"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 21,
                         "max": 35,
                         "weight": 720,
-                        "name": "Overcharging"
+                        "name": "of Overcharging"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 36,
                         "max": 55,
                         "weight": 540,
-                        "name": "Surging"
+                        "name": "of Surging"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 56,
                         "max": 80,
                         "weight": 360,
-                        "name": "Flaring"
+                        "name": "of Flaring"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 81,
                         "max": 110,
                         "weight": 180,
-                        "name": "Erupting"
+                        "name": "of Erupting"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 111,
                         "max": 150,
                         "weight": 70,
-                        "name": "Transcendent"
+                        "name": "of Transcendent"
                     }
                 }
             },
@@ -10857,42 +10857,42 @@
                         "min": 10,
                         "max": 20,
                         "weight": 900,
-                        "name": "Hardening"
+                        "name": "of Hardening"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 21,
                         "max": 35,
                         "weight": 720,
-                        "name": "Calcifying"
+                        "name": "of Calcifying"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 36,
                         "max": 55,
                         "weight": 540,
-                        "name": "Petrifying"
+                        "name": "of Petrifying"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 56,
                         "max": 80,
                         "weight": 360,
-                        "name": "Fortifying"
+                        "name": "of Fortifying"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 81,
                         "max": 110,
                         "weight": 180,
-                        "name": "Adamant"
+                        "name": "of Adamant"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 111,
                         "max": 150,
                         "weight": 70,
-                        "name": "Unbreakable"
+                        "name": "of Unbreakable"
                     }
                 }
             },
@@ -10909,42 +10909,42 @@
                         "min": 10,
                         "max": 20,
                         "weight": 900,
-                        "name": "Vanishing"
+                        "name": "of Vanishing"
                     },
                     "2": {
                         "levelReq": 20,
                         "min": 21,
                         "max": 35,
                         "weight": 720,
-                        "name": "Blurring"
+                        "name": "of Blurring"
                     },
                     "3": {
                         "levelReq": 35,
                         "min": 36,
                         "max": 55,
                         "weight": 540,
-                        "name": "Fading"
+                        "name": "of Fading"
                     },
                     "4": {
                         "levelReq": 55,
                         "min": 56,
                         "max": 80,
                         "weight": 360,
-                        "name": "Phasing"
+                        "name": "of Phasing"
                     },
                     "5": {
                         "levelReq": 70,
                         "min": 81,
                         "max": 110,
                         "weight": 180,
-                        "name": "Spectral"
+                        "name": "of Spectral"
                     },
                     "6": {
                         "levelReq": 85,
                         "min": 111,
                         "max": 150,
                         "weight": 70,
-                        "name": "Untouchable"
+                        "name": "of Untouchable"
                     }
                 }
             },

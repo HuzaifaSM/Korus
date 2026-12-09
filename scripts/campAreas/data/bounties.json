@@ -72,4 +72,85 @@
         "trigger": {"event": "destabilisation_outcome", "targetRange": [1, 3]},
         "rewards": {"creditsRange": [6, 10]}
     }
+,
+
+    "find_uncommon_items": {
+        "name": "Scavenger",
+        "tier": 0,
+        "descriptionTemplate": "Find {target} Uncommon rarity items.",
+        "trigger": {"event": "item_found", "filter": {"rarity": "uncommon"}, "targetRange": [3, 6]},
+        "rewards": {"creditsRange": [1, 2]}
+    },
+    "use_any_rune": {
+        "name": "Tinkerer",
+        "tier": 0,
+        "descriptionTemplate": "Use {target} Runes of any kind.",
+        "trigger": {"event": "rune_used", "targetRange": [2, 4]},
+        "rewards": {"creditsRange": [1, 2]}
+    },
+
+    "win_battles_many": {
+        "name": "Seasoned Fighter",
+        "tier": 1,
+        "descriptionTemplate": "Win {target} battles.",
+        "trigger": {"event": "battle_won", "targetRange": [10, 16]},
+        "rewards": {"creditsRange": [3, 5]}
+    },
+    "earn_gold_many": {
+        "name": "Coin Collector",
+        "tier": 1,
+        "descriptionTemplate": "Earn {target} gold.",
+        "trigger": {"event": "gold_gained", "valueKey": "amount", "targetRange": [1500, 3000]},
+        "rewards": {"creditsRange": [3, 5]}
+    },
+    "collect_resources_many": {
+        "name": "Stockpiler",
+        "tier": 1,
+        "descriptionTemplate": "Collect {target} resources.",
+        "trigger": {"event": "resource_gained", "valueKey": "amount", "targetRange": [150, 300]},
+        "rewards": {"creditsRange": [3, 5]}
+    },
+    "kill_rare_enemies": {
+        "name": "Elite Hunter",
+        "tier": 1,
+        "descriptionTemplate": "Defeat {target} Rare enemies.",
+        "trigger": {"event": "enemy_killed", "filter": {"rarity": "rare"}, "targetRange": [3, 6]},
+        "rewards": {"creditsRange": [3, 5]}
+    },
+    "find_epic_items": {
+        "name": "Epic Seeker",
+        "tier": 1,
+        "descriptionTemplate": "Find {target} Epic rarity items.",
+        "trigger": {"event": "item_found", "filter": {"rarity": "epic"}, "targetRange": [1, 2]},
+        "rewards": {"creditsRange": [4, 6]}
+    },
+
+    "kill_epic_enemies": {
+        "name": "Giant Slayer",
+        "tier": 2,
+        "descriptionTemplate": "Defeat {target} Epic enemies.",
+        "trigger": {"event": "enemy_killed", "filter": {"rarity": "epic"}, "targetRange": [2, 4]},
+        "rewards": {"creditsRange": [6, 10]}
+    },
+    "win_battles_marathon": {
+        "name": "Relentless",
+        "tier": 2,
+        "descriptionTemplate": "Win {target} battles.",
+        "trigger": {"event": "battle_won", "targetRange": [25, 40]},
+        "rewards": {"creditsRange": [6, 10]}
+    },
+    "earn_gold_huge": {
+        "name": "Dragon's Hoard",
+        "tier": 2,
+        "descriptionTemplate": "Earn {target} gold.",
+        "trigger": {"event": "gold_gained", "valueKey": "amount", "targetRange": [8000, 15000]},
+        "rewards": {"creditsRange": [6, 10]}
+    },
+    "black_market_buyer": {
+        "name": "Shady Dealings",
+        "tier": 2,
+        "descriptionTemplate": "Buy {target} items from the Black Market.",
+        "trigger": {"event": "black_market_purchase", "targetRange": [1, 2]},
+        "rewards": {"creditsRange": [6, 10]}
+    }
 }

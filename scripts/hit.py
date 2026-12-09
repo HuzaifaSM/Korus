@@ -61,6 +61,11 @@ class Hit:
     shieldPrevented: int = 0
 
     typeHint: str = 'physical' # the primary type from when the hit last had damage, so a hit that is wiped out keeps its type
+    increases: List[Tuple[str, float, Optional[Tuple[str, ...]]]] = field(default_factory=list) # (reason, fraction, types or None for every type), applied together by applyIncreases
+    mores: List[Tuple[str, float, Optional[Tuple[str, ...]]]] = field(default_factory=list) # (reason, multiplier) for the rare effect that really is 'more'/'less' damage, applied after every increase
+    applied: List[Tuple[str, float, Optional[Tuple[str, ...]]]] = field(default_factory=list) # increases applyIncreases has already applied, kept for the damage breakdown
+    takenIncreases: List[Tuple[str, float, Optional[Tuple[str, ...]]]] = field(default_factory=list) # the same, for what the target takes: its own pool, so it multiplies with the damage dealt rather than adding to it
+    takenMores: List[Tuple[str, float, Optional[Tuple[str, ...]]]] = field(default_factory=list)
 
     def __post_init__(self):
         for damageType in self.parts:
@@ -146,6 +151,76 @@ class Hit:
 
         return self
 
+    def increase(self, fraction: float, reason: str, types: Optional[Iterable[str]] = None) -> Hit:
+        """queues an increase (or a reduction if negative) of 'fraction' (0.1 = 10%) to the damage of 'types', or of every type if None.
+        Nothing changes yet: applyIncreases adds every queued increase together and scales each type once, so they never multiply each other"""
+        if fraction:
+            self.increases.append((reason, fraction, tuple(types) if types is not None else None))
+        return self
+
+    def more(self, multiplier: float, reason: str, types: Optional[Iterable[str]] = None) -> Hit:
+        """queues a real 'more'/'less' multiplier (1.25 = 25% more, 0.9 = 10% less). It is applied after every increase, so the damage is
+        ((base + flat) * increases) * more. Only for effects worded 'More' or 'Less' Damage; everything else is an increase"""
+        if multiplier != 1:
+            self.mores.append((reason, multiplier, tuple(types) if types is not None else None))
+        return self
+
+    def increaseTaken(self, fraction: float, reason: str, types: Optional[Iterable[str]] = None) -> Hit:
+        """'increase', for what the target takes (negative for less damage taken that is worded as a reduction). The target's increases are added
+        together and applied once by applyTaken, as a pool of their own: damage taken is not part of the damage dealt pool"""
+        if fraction:
+            self.takenIncreases.append((reason, fraction, tuple(types) if types is not None else None))
+        return self
+
+    def moreTaken(self, multiplier: float, reason: str, types: Optional[Iterable[str]] = None) -> Hit:
+        """'more', for what the target takes: for effects worded 'Less Damage Taken' (0.9 = 10% less). Applied after the target's increases"""
+        if multiplier != 1:
+            self.takenMores.append((reason, multiplier, tuple(types) if types is not None else None))
+        return self
+
+    def _applyPool(self, increases, mores) -> None:
+        """adds each type's increases together and scales it once, then applies the 'more' multipliers. Applied entries are kept in 'applied'"""
+        pools: Dict[str, float] = {}
+        for _reason, fraction, types in increases:
+            for damageType in (types if types is not None else tuple(self.parts)):
+                pools[damageType] = pools.get(damageType, 0.0) + fraction
+        self.applied.extend(increases)
+        for damageType, fraction in pools.items():
+            amount = self.parts.get(damageType, 0.0)
+            if amount > 0:
+                self.add(damageType, amount * fraction)
+        for reason, multiplier, types in mores:
+            for damageType in (types if types is not None else tuple(self.parts)):
+                if damageType in self.parts:
+                    self.parts[damageType] *= multiplier
+            self._clean()
+            self.applied.append((reason, multiplier - 1, types))
+
+    def applyIncreases(self) -> float:
+        """applies every queued increase. A type's increases are added together, then its damage is scaled once. returns how much damage that added.
+        The increases that were applied move to 'applied', so combat can still list them in the damage breakdown"""
+        totalBefore = self.total
+        increases, mores = self.increases, self.mores
+        self.increases, self.mores = [], []
+        self._applyPool(increases, mores)
+        return self.total - totalBefore
+
+    def applyTaken(self) -> float:
+        """applies what the target queued with increaseTaken / moreTaken, the same way. returns how much damage that added (negative if it took some off)"""
+        totalBefore = self.total
+        increases, mores = self.takenIncreases, self.takenMores
+        self.takenIncreases, self.takenMores = [], []
+        self._applyPool(increases, mores)
+        return self.total - totalBefore
+
+    def projectedTotal(self) -> float:
+        """what the total would be if everything queued, dealt and taken, were applied now. Changes nothing. For things that scale off the damage
+        (self damage, lifesteal, stacks gained per damage) while the increases are still waiting to be applied"""
+        projected = self.copy()
+        projected.applyIncreases()
+        projected.applyTaken()
+        return projected.total
+
     def scale(self, multiplier: float) -> Hit:
         """multiplies every part by 'multiplier'"""
         for dType in self.parts:
@@ -159,7 +234,8 @@ class Hit:
             self.attacker, self.target, self.ability,
             dict(self.parts), self.isCrit, self.critMultiplier,
             list(self.mechanics), set(self.tags),
-            self.evaded, self.blocked, self.armourPrevented, self.shieldPrevented, self.typeHint
+            self.evaded, self.blocked, self.armourPrevented, self.shieldPrevented, self.typeHint,
+            list(self.increases), list(self.mores), list(self.applied), list(self.takenIncreases), list(self.takenMores)
         )
 
     # -- reading -- #
@@ -227,6 +303,8 @@ class Hit:
     def damageType(self, newType: str):
         """collapses whole hit into one type."""
         _checkType(newType)
+        self.applyIncreases() # queued increases belong to the types the hit has now, so they are applied before it collapses
+        self.applyTaken()
         self.parts = {newType: self.total}
         self.typeHint = newType
         self._clean()

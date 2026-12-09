@@ -25,19 +25,19 @@ class Campfire(Station):
 
     def _getUpgradeRequirements(self) -> Dict[int, Dict[str, int]]:
         return {
-            1: {"wood": 5, "stone": 5,
+            1: {"wood": 5, "stone": 5, "gold": 0, "level": 0,
                 'description': "Enemies will begin to drop [resource]Supplies[/resource].\nA new option will be unlocked: [red]Rest[/red]. [resource]Supplies[/resource] are used to [red]Rest[/red] in order to recover health.\nAt the end of combat, heal for 10% of your Max HP."
                 },
-            2: {"wood": 15, "stone": 15,
+            2: {"wood": 15, "stone": 15, "gold": 150, "level": 5,
                 'description': "At the end of combat, heal for 20% of your Max HP.\nUnlocks [red]Cook Food[/red]: spend Supplies to cook a single-use Food item, healing on top of a random combat buff, consumed as a Bonus Action."
                 },
-            3: {"wood": 30, "stone": 30,
+            3: {"wood": 30, "stone": 30, "gold": 400, "level": 16,
                 'description': "At the end of combat, heal for 30% of your Max HP.\nCooking can now roll stronger (Tier 2) Food affixes."
                 },
-            4: {"wood": 50, "stone": 50,
+            4: {"wood": 50, "stone": 50, "gold": 1750, "level": 35,
                 'description': "At the end of combat, heal for 40% of your Max HP.\nCooking can now roll the strongest (Tier 3) Food affixes."
                 },
-            5: {"wood": 75, "stone": 75,
+            5: {"wood": 75, "stone": 75, "gold": 3500, "level": 55,
                 'description': f"At the end of combat, heal for 50% of your Max HP.\nUnlocks Emergency Revival: if you would die in combat, you're instead revived at 20% Max HP, consuming {Campfire.EMERGENCY_REVIVAL_SUPPLIES_COST} Supplies (once per combat)."
                 }
         }
@@ -96,11 +96,13 @@ class Campfire(Station):
         healAmount = round(self.player._maxHealth * 0.15)
         console.print(f"[heal]Healing {healAmount} per supply.[/heal]")
         suppliesUsed = 0
+        healed = 0
         while self.supplies and not (self.player._health == self.player._maxHealth):
-            self.player.heal(healAmount, False)
+            healed += self.player.heal(healAmount, False)
             self.supplies -= 1
             suppliesUsed += 1
-        printSuccess(f"\nUsed {suppliesUsed} supplies to recover to full health.")
+        full = '' if self.player._health != self.player._maxHealth else ' Healed to full health.'
+        printSuccess(f"\nUsed {suppliesUsed} supplies to recover {healed} HP.{full}")
 
     def cook(self):
         if self.level < self.COOKING_LEVEL:

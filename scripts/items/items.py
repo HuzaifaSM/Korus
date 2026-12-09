@@ -356,7 +356,7 @@ class LootTable:
 
         if self.dungeonMap:
             output += "\n\n === Dungeon Map ==="
-            output += f"\n  - {self.dungeonMap.name} ({self.dungeonMap.rarity.value.title()}, Tier {self.dungeonMap.tier})"
+            output += f"\n  - {self.dungeonMap.styledName}"
 
         return output if output else "\n  No loot available"
 

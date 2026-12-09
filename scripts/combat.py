@@ -1,6 +1,8 @@
-from typing import List, Optional, Tuple, Dict
+from typing import List, Optional, NamedTuple, Dict, Iterator, Callable
 from enum import Enum
 from copy import deepcopy
+from collections import deque
+from itertools import islice
 import random
 from .entities import Entity
 from .enemies.enemy import Enemy
@@ -17,6 +19,87 @@ from .events.worldEvents import UnitKilled, HitTaken, AttackBlocked
 from .items.marketEffects import modifyOutgoingHit, modifyIncomingHit, ignoresResistance, reflectDebuff
 from .items.damageMixing import applyAddedDamage, applyIncreasedDamage, applyMixing
 from .hit import Hit, IGNORES_BLOCK, IGNORES_EVASION, IGNORES_ARMOUR, IGNORES_ENERGY_SHIELD
+
+TURN_COST = 100.0 # charge a unit must build between turns. 1.0 speed fills in 100 units, 2.0 fills in 50 etc.
+MIN_SPEED = 0.2 # minimum speed, matched in entity
+PROJECTION_LENGTH = 10 # how many upcoming turns are shown to the player
+LOOKAHEAD_CAP = 50 # safety limit when searching ahead for a team's next turn
+
+class TurnSlot(NamedTuple):
+    unit: "CombatUnit"
+    time: float
+
+class TurnTimeline:
+    def __init__(self, getSpeed: Callable[[object], float], projectionLength: int = PROJECTION_LENGTH):
+        self._getSpeed = getSpeed
+        self.projectionLength = projectionLength
+        self._charge: dict = {} # charge still needed before each unit acts
+        self._joinOrder: dict = {} # registration order, final tie-break
+        self.clock = 0.0
+        self.current: Optional[object] = None
+
+    # -- membership -- #
+    def add(self, unit):
+        self._charge[unit] = TURN_COST
+        self._joinOrder[unit] = len(self._joinOrder)
+
+    def remove(self, unit):
+        self._charge.pop(unit, None) # self.current is left alone so a unit that dies on its own turn still finishes that turn
+
+    def shiftCharge(self, unit, fraction: float):
+        """pushes a unit's next turn back (positive fraction) or pulls it forward (negative) by a share of a full turn"""
+        if unit in self._charge:
+            self._charge[unit] = max(0.0, self._charge[unit] + TURN_COST * fraction)
+
+    # -- stepping -- #
+    def _speedOf(self, unit) -> float:
+        return max(MIN_SPEED, self._getSpeed(unit))
+
+    def _sortKey(self, unit, charge: float, speed: float):
+        # soonest first. ties go to fasters unit, then player's side, then whoever joined combat first
+        return (round(charge / speed, 6), -speed, 0 if unit.team == 'player' else 1, self._joinOrder[unit])
+
+    def _step(self, charge: dict, speeds: dict):
+        """moves time on to the next turn, draining every gauge by that much and refilling actor gauges. returns (unit, elapsed)"""
+        unit = min(charge, key=lambda u: self._sortKey(u, charge[u], speeds[u]))
+        elapsed = charge[unit] / speeds[unit]
+        for other in charge:
+            charge[other] = max(0.0, charge[other] - elapsed * speeds[other])
+        charge[unit] = TURN_COST
+        return unit, elapsed
+
+    def advance(self):
+        """takes next turn for real. returns the unit that acts, or None if nobody is left"""
+        if not self._charge:
+            return None
+        speeds = {u: self._speedOf(u) for u in self._charge}
+        unit, elapsed = self._step(self._charge, speeds)
+        self.clock += elapsed
+        self.current = unit
+        return unit
+
+    # -- looking aheda (never changes real state) -- #
+    def _simulate(self) -> Iterator[TurnSlot]:
+        charge = dict(self._charge)
+        speeds = {u: self._speedOf(u) for u in charge}
+        elapsedTotal = 0.0
+        while charge:
+            unit, elapsed = self._step(charge, speeds)
+            elapsedTotal += elapsed
+            yield TurnSlot(unit, elapsedTotal)
+
+    def project(self, count: int = None) -> deque:
+        """next `count` turns, soonest first"""
+        return deque(islice(self._simulate(), count or self.projectionLength), maxlen=count or self.projectionLength)
+
+    def turnsBefore(self, team: str) -> list:
+        """every turn that happens before `team` next acts, e.g. the enemy turns between two player turns"""
+        found = []
+        for slot in islice(self._simulate(), LOOKAHEAD_CAP):
+            if slot.unit.team == team:
+                break
+            found.append(slot)
+        return found
 
 def _actsOn(hit: Hit, ignoring) -> bool:
     """True if a defence that skips the `ignoring` types has anything to act on. A hit that has been reduced to nothing still
@@ -54,11 +137,9 @@ class EntropyTracker:
                 return False
 
 class CombatUnit:
-    def __init__(self, entity: Entity, team: str = "player", initiative: int = 0):
+    def __init__(self, entity: Entity, team: str = "player"):
         self.entity = entity
         self.team = team
-        self.initiative = initiative
-        self._baseInitiative = initiative
         self.hasActed = False
         self.isActive = True
         self.statusEffects: list[StatusEffect] = []
@@ -66,8 +147,6 @@ class CombatUnit:
 
     def resetTurn(self):
         self.hasActed = False
-
-        self._recalculateInitiative()
 
         if not self.statusEffects:
             return []
@@ -119,17 +198,6 @@ class CombatUnit:
     @property
     def isSlowed(self) -> bool:
         return any(effect.name == "slow" for effect in self.statusEffects)
-
-    def _recalculateInitiative(self):
-        multiplier = 1.0
-
-        for effect in self.statusEffects:
-            if effect.name in ['freeze', 'slow']:
-                amount = effect.data.get('amount', 0)
-                multiplier *= (1 - amount)
-
-        multiplier = round(multiplier, 2)
-        self.initiative = round(self._baseInitiative * multiplier)
 
     def getDamageModifier(self) -> float:
         modifier = 1.0
@@ -211,33 +279,35 @@ class CombatUnit:
 class CombatManager:
     def __init__(self):
         self.units: Dict[Entity, CombatUnit] = {}
-        self.turnOrder: List[CombatUnit] = []
-        self.currentTurnIndex = 0
+        self.timeline = TurnTimeline(lambda unit: unit.entity._speed)
         self.currentPhase = TurnPhase.PLAYER_TURN
-        self.turnNumber = 0
+        self.playerTurns = 0
         self.battleActive = False
-        self._enemyDecisions = {}
-        self._enemyIndexMap = {}
+        self._enemyPlans = {}
         self.battleLog: list[str] = []
         self._logRecorder: Optional[CombatLogRecorder] = None
 
+    @property
+    def turnNumber(self) -> int:
+        return max(1, self.playerTurns)
+
     def registerUnit(self, entity: Entity, team: str = "player") -> CombatUnit:
-        initiative = int(entity._speed * 10) + random.randint(0, 5)
-        unit = CombatUnit(entity, team, initiative)
+        unit = CombatUnit(entity, team)
         self.units[entity] = unit
+        self.timeline.add(unit)
         return unit
 
     def unregisterUnit(self, unit: CombatUnit):
         unit.isActive = False
         self.units.pop(unit.entity, None)
-        if unit in self.turnOrder:
-            self.turnOrder.remove(unit)
+        self.timeline.remove(unit)
 
     def startBattle(self, player: Entity, enemies: List[Entity]):
         self.battleActive = True
-        self.turnNumber = 1
-        self.currentTurnIndex = 0
+        self.playerTurns = 0
         self.units = {}
+        self.timeline = TurnTimeline(lambda unit: unit.entity._speed)
+        self._enemyPlans = {}
         self.battleLog = []
         self.combatLog: List[str] = []
         if self._logRecorder:
@@ -253,87 +323,70 @@ class CombatManager:
             enemy.onCombatStart(self, e)
             enemy._mythicDispatch('onCombatStart', self, e)
 
-        self.updateTurnOrder()
-
         bus.emit(Narration("\n[bold cyan]=== Turn Order ===[/bold cyan]"))
-        for i, unit in enumerate(self.turnOrder, 1):
-            teamColour = "green" if unit.team == "player" else "red"
-            bus.emit(Narration(f"  [dim]{i}.[/dim] [{teamColour}]{unit.entity._name}[/{teamColour}] [dim]({unit.team}) - Initiative: {unit.initiative}[/dim]"))
+        for i, slot in enumerate(self.timeline.project(), 1):
+            teamColour = "green" if slot.unit.team == "player" else "red"
+            bus.emit(Narration(f"  [dim]{i}.[/dim] [{teamColour}]{slot.unit.entity._name}[/{teamColour}] [dim]({slot.unit.team}) - Speed: {slot.unit.entity._speed:.2f}[/dim]"))
         pause()
 
-        if self.turnOrder:
-            self._setPhaseForUnit(self.turnOrder[0])
+        self._planEnemyTurns() # enemies that are faster than the player act before its first turn, so they plan now
+        self._startNextTurn()
 
-    def updateTurnOrder(self):
-        self.turnOrder = sorted(
-            [u for u in self.units.values() if u.isActive],
-            key=lambda u: u.initiative,
-            reverse=True
-        )
-    
     def nextTurn(self):
-        if len(self.allAlive) == 0:
+        if len(self.allAlive) == 0 or not self.battleActive:
             return
-        if not self.battleActive or not self.turnOrder:
-            return
-        
+
         currentUnit = self.getCurrentUnit()
-        if currentUnit: #reduce all ability cooldowns by 1 turn
+        if currentUnit: # reduce all ability cooldowns by 1 turn
             currentUnit.entity.onTurnEnd()
             currentUnit.entity._mythicDispatch('onTurnEnd')
             for ability in currentUnit.entity._abilities.values():
                 if ability.cooldown > 0:
                     ability.cooldown -= 1
-        
-        self.currentTurnIndex += 1
 
-        if self.currentTurnIndex >= len(self.turnOrder): #start next round if at end of list
-            self.currentTurnIndex = 0
-            self.turnNumber += 1
-            self._enemyDecisions = {}
+        self._startNextTurn()
 
-            for unit in self.turnOrder: #reset all units for new round
-                if unit.isActive:
-                    self._resetUnit(unit)
+    def _startNextTurn(self) -> Optional[CombatUnit]:
+        """moves onto the next unit that gets to act: ticks its effect, skips its turn if it's stunned, and starts it"""
+        for _ in range(LOOKAHEAD_CAP):
+            unit = self.timeline.advance()
+            if unit is None:
+                return None
 
-        self.updateTurnOrder()
+            stunned = not unit.canAct # checked before its effects tick
+            self._resetUnit(unit)
+            if self.checkDead(unit.entity): # DOT can kill a unit as its turn begins
+                if self.isTeamDefeated('player') or self.isTeamDefeated('enemy'):
+                    return unit
+                continue
 
-        nextUnit = self.getCurrentUnit() #get next unit, skip if stunned
-        if nextUnit:
-            attempts = 0
-            while not nextUnit.canAct and attempts < len(self.turnOrder):
-                bus.emit(Narration(f"[warning]{nextUnit.entity._name} is stunned and cannot act![/warning]"))
-                self._resetUnit(nextUnit)
-                self.currentTurnIndex += 1
-                if self.currentTurnIndex >= len(self.turnOrder):
-                    self.currentTurnIndex = 0
-                    self.turnNumber += 1
-                    self._enemyDecisions = {}
-                    for unit in self.turnOrder:
-                        if unit.isActive:
-                            self._resetUnit(unit)
-                nextUnit = self.getCurrentUnit()
-                attempts += 1
+            if unit.team == 'player':
+                self.playerTurns += 1
+                self._planEnemyTurns() # enemies get information once per player turn, and commit to it
 
-            self._setPhaseForUnit(nextUnit)
-            nextEntity = nextUnit.entity
-            if not nextEntity.isPlayer:
-                nextEntity.onTurnStart(self)
-                nextEntity._mythicDispatch('onTurnStart', self)
-                if nextEntity.hasLiveConditionalModifiers():
-                    nextEntity._recalculateStats(False, True)  # refreshes mythic conditional_modifier state each turn - some class onTurnStart overrides skip super(), so this can't rely on Entity.onTurnStart's own recalc call
+            if stunned:
+                bus.emit(Narration(f"[warning]{unit.entity._name} is stunned and cannot act![/warning]"))
+                continue
+
+            self._setPhaseForUnit(unit)
+            entity = unit.entity
+            if not entity.isPlayer: # player's own onTurnStart is called by game loop
+                entity.onTurnStart(self)
+                entity._mythicDispatch('onTurnStart', self)
+                if entity.hasLiveConditionalModifiers():
+                    entity._recalculateStats(False, True)
+            return unit
+        return None
 
     def getCurrentUnit(self) -> Optional[CombatUnit]:
-        if 0 <= self.currentTurnIndex < len(self.turnOrder):
-            return self.turnOrder[self.currentTurnIndex]
-        return None
-    
+        return self.timeline.current
+
     def getUnitsInTeam(self, team: str) -> List[CombatUnit]:
         return [u for u in self.units.values() if u.team == team and u.isActive]
 
     def getEntitiesInTeam(self, team: str) -> List[Entity]:
         return [e for e, u in self.units.items() if u.team == team and u.isActive]
-    
+
     def isTeamDefeated(self, team: str) -> bool:
         teamUnits = self.getUnitsInTeam(team)
         return len(teamUnits) == 0 or all(u.entity._isDead for u in teamUnits)
@@ -371,6 +424,13 @@ class CombatManager:
             attacker.onKill(victim, killData, self)
             attacker._mythicDispatch('onKill', victim, killData, self)
             bus.emit(UnitKilled(attacker, victim))
+
+    @staticmethod
+    def _logApplied(hit, attacker):
+        """lists the increases a hit has just applied in the damage breakdown, then forgets them so the next flush only lists its own"""
+        for reason, fraction, _types in hit.applied:
+            attacker._logDamage(reason, percent=fraction)
+        hit.applied = []
 
     def checkDead(self, target: Entity):
         if type(target) is list:
@@ -586,9 +646,7 @@ class CombatManager:
                         gainedDamage = applyMixing(hit, attacker) # conversions and gains from the attacker's affixes
                         if gainedDamage > 0:
                             attacker._logDamage("Damage Gained as Extra", flat=gainedDamage)
-                        increasedDamage = applyIncreasedDamage(hit, attacker) # increased damage of specific types
-                        if increasedDamage != 0:
-                            attacker._logDamage("Increased Damage of Specific Types", flat=increasedDamage)
+                        applyIncreasedDamage(hit, attacker) # queues increased damage of specific types, applied with the class's own increases below
 
                         mechanics: List[StatusEffect] = hit.mechanics
                         mechanics.extend(deepcopy(m) for m in effectsBeforeTargeting)
@@ -623,8 +681,13 @@ class CombatManager:
                         attacker.onAttack(hit, targetUnit, self, ability, isCrit)
                         for _mResult in attacker._mythicDispatch('onAttack', hit.damage, hit.primary, targetUnit, self, ability, isCrit):
                             if isinstance(_mResult, dict):
+                                if 'hitEdit' in _mResult:
+                                    _mResult['hitEdit'](hit)
                                 hit.damage = _mResult.get('damageDealt', hit.damage)
                                 hit.retype(_mResult.get('damageType', hit.primary))
+                        hit.applyIncreases() # every increase on the hit (gear, modifiers, class) is added together and applied once
+                        hit.applyTaken() # what the target queued before defences (onBeforeHit): its own pool, on top of the damage dealt
+                        self._logApplied(hit, attacker)
                         damageType = hit.primary
                         mechanics.extend(attacker._pendingEffects)
                         attacker._pendingEffects = []
@@ -638,7 +701,7 @@ class CombatManager:
                         blocked = hit.blocked and hit.total <= 0
                         armourDamagePrevented, esDamagePrevented = hit.armourPrevented, hit.shieldPrevented
                         if armourDamagePrevented > 0:
-                            attacker._logDamage("Armour Mitigation", flat=-armourDamagePrevented)
+                            attacker._logDamage(f"{t._name}'s Armour ({armourDamagePrevented / preMitigationDamage:.0%} of the hit)", flat=-armourDamagePrevented)
                         if esDamagePrevented > 0:
                             attacker._logDamage(f"{t._name}'s Energy Shield", flat=-esDamagePrevented)
                         t.onHit(hit, isCrit, attacker, self)
@@ -646,6 +709,8 @@ class CombatManager:
                             if isinstance(_mResult, dict):
                                 hit.damage = _mResult.get('damageTaken', hit.damage)
                                 hit.retype(_mResult.get('damageType', hit.primary))
+                        hit.applyTaken() # what the target queued once defences were applied (onHit)
+                        self._logApplied(hit, attacker)
                         damageType = hit.primary
 
                         attacker.onDealDamage(hit, t, targetUnit, evaded or blocked, armourDamagePrevented, esDamagePrevented, self)
@@ -655,6 +720,8 @@ class CombatManager:
                         t.onAfterMitigation(hit, attacker, evaded or blocked, armourDamagePrevented, esDamagePrevented, preMitigationDamage, self)
                         for _mResult in t._mythicDispatch('onAfterMitigation', attacker, hit.damage, hit.primary, evaded or blocked, armourDamagePrevented, esDamagePrevented, preMitigationDamage, self):
                             hit.damage = _mResult
+                        hit.applyTaken() # and whatever the target queued after mitigation
+                        self._logApplied(hit, attacker)
                         finalDamage = hit.total
 
                         if attacker._stats['Bonuses']['lifesteal'] > 0:
@@ -672,19 +739,20 @@ class CombatManager:
                                 for line in formatDamageBreakdown(baseDamageForBreakdown, attacker._damageLog, finalDamage, hit.primary):
                                     bus.emit(Narration(line))
                             if not hit.isSingleType:
-                                bus.emit(Narration(f"  [dim]Damage dealt as: {hit.describe()}[/dim]"))
+                                bus.emit(Narration(f"  [dim]Damage dealt as: {hit.describe()} (before resistances)[/dim]"))
                             damageReductionValue = t.takeHit(hit, targetUnit)
                             t.onDamaged(hit, attacker, damageReductionValue, self)
                             t._mythicDispatch('onDamaged', attacker, damageReductionValue, armourDamagePrevented, self)
                             bus.emit(HitTaken(t, attacker, finalDamage))
 
+                        if not evaded and (damageType != 'heal' or attackerUnit.team != targetUnit.team): # healing or targeting allies doesn't trigger thorns
                             thorns = t._stats['Bonuses']['thorns']
                             if thorns > 0:
                                 bus.emit(Narration(f"- {attacker._name} takes {thorns} Thorns Damage!"))
                             attacker.takeHit(Hit.single(thorns, 'physical', attacker=t, target=attacker, tags={'thorns'}))
 
-                            attacker.onAfterAttack(hit, t, targetUnit, self)
-                            attacker._mythicDispatch('onAfterAttack', t, targetUnit, finalDamage, self)
+                        attacker.onAfterAttack(hit, t, targetUnit, self)
+                        attacker._mythicDispatch('onAfterAttack', t, targetUnit, finalDamage, self)
 
                         if not evaded and not blocked:
                             if mechanics and not t._isDead:
@@ -741,21 +809,84 @@ class CombatManager:
         if not aliveTargets:
             return
 
-        if not self._enemyDecisions: # build snapshot for all enemies this round, cache it
-            enemyUnits = self.getUnitsInTeam('enemy')
-            allies = [u.entity for u in enemyUnits]
-            actionLists = [e.ai.buildActionList(allies) for e in allies]
-            buffStates = [any(effect.effectType == 'buff' for effect in u.statusEffects) for u in enemyUnits]
-            ignoresDangerStates = [random.random() < getattr(e, 'aggression', 0.3) for e in allies]
-            actsDefensivelyStates = [random.random() < getattr(e, 'cautious', 0.3) for e in allies]
-            self._enemyDecisions = EnemyAI.decideTurn(
-                allies, aliveTargets[0], actionLists, buffStates, ignoresDangerStates, actsDefensivelyStates
-            )
-            self._enemyIndexMap = {e: i for i, e in enumerate(allies)}
+        if enemy in self._enemyPlans: # the decision it committed to at the start of the player's turn
+            decision = self._enemyPlans.pop(enemy)
+        else: # a spare action the plan did not cover (e.g. haste landed after planning), so decide fresh
+            decision = self._decideEnemies().get(enemy)
+        enemy.ai.applyDecision(self._validateDecision(enemy, decision), aliveTargets[0], self)
 
-        idx = self._enemyIndexMap.get(enemy, 0)
-        decision = self._enemyDecisions.get(idx)
-        enemy.ai.applyDecision(decision, aliveTargets[0], self)
+    def _decideEnemies(self) -> dict:
+        """Asks the AI engine what every living enemy would do right now. Returns {enemy entity: decision}"""
+        enemyUnits = self.getUnitsInTeam('enemy')
+        target = self.player.entity
+        if not enemyUnits or target._isDead:
+            return {}
+
+        allies = [u.entity for u in enemyUnits]
+        actionLists = [e.ai.buildActionList(allies) for e in allies]
+        buffStates = [any(effect.effectType == 'buff' for effect in u.statusEffects) for u in enemyUnits]
+        ignoresDangerStates = [random.random() < getattr(e, 'aggression', 0.3) for e in allies]
+        actsDefensivelyStates = [random.random() < getattr(e, 'cautious', 0.3) for e in allies]
+        decisions = EnemyAI.decideTurn(allies, target, actionLists, buffStates, ignoresDangerStates, actsDefensivelyStates)
+
+        result = {}
+        for index, decision in decisions.items():
+            if not 0 <= index < len(allies):
+                continue
+            decision = dict(decision)
+            allyIndex = decision.get('allyTargetIndex') # an index into today's enemy list, which shifts when enemies die, so remember who it meant
+            decision['allyEntity'] = allies[allyIndex] if allyIndex is not None and 0 <= allyIndex < len(allies) else None
+            result[allies[index]] = decision
+        return result
+
+    def _planEnemyTurns(self):
+        """Called at the start of each player turn (and at the start of battle). Every enemy that acts before the player's
+        next turn commits to a decision now, and keeps it even if things change in between. Its intent is shown to the player."""
+        actingSoon = {slot.unit.entity for slot in self.timeline.turnsBefore('player') if slot.unit.team == 'enemy'}
+        if not actingSoon:
+            self._enemyPlans = {}
+            return
+        decisions = self._decideEnemies()
+        self._enemyPlans = {enemy: decisions.get(enemy) for enemy in actingSoon} # None means the engine gave nothing, so a basic attack
+
+    def _validateDecision(self, enemy: Entity, decision: Optional[dict]) -> Optional[dict]:
+        """Promises can go stale (an ability put on cooldown, the chosen ally dying). A decision that can no longer be carried
+        out becomes a basic attack, and a heal is re-pointed at the ally it meant"""
+        if not decision:
+            return None
+        fallback = {'actionId': 'basic_attack', 'useConsumable': decision.get('useConsumable', False)}
+        actionId = decision.get('actionId', 'basic_attack')
+
+        if actionId == 'basic_heal':
+            ally = decision.get('allyEntity')
+            living = self.allAlive
+            if ally is None or ally is enemy or ally not in living:
+                return fallback
+            return {**decision, 'allyTargetIndex': living.index(ally)}
+
+        if actionId in enemy._abilities and not enemy._abilities[actionId].canUse(enemy)[0]:
+            return fallback
+        return decision
+
+    def describeIntent(self, enemy: Entity) -> Optional[str]:
+        """One line on what an enemy will do on its next turn, or None if it does not act before the player's next turn"""
+        if enemy not in self._enemyPlans:
+            return None
+        decision = self._validateDecision(enemy, self._enemyPlans[enemy]) or {}
+        actionId = decision.get('actionId', 'basic_attack')
+        prefix = f"Uses {enemy.consumable.name}, then " if decision.get('useConsumable') and enemy.consumable.useable else ""
+
+        if actionId == 'basic_heal':
+            return f"{prefix}[health]Heals an ally[/health]"
+
+        ability = enemy._abilities.get(actionId)
+        if ability is None: # basic attack
+            damage, damageType, name = enemy._damage, enemy._damageType, "Attack"
+        elif ability.isDamaging:
+            damage, damageType, name = ability.calculateDamage(enemy._damage), ability.damageType or enemy._damageType, ability.name
+        else:
+            return f"{prefix}[ability]{ability.name}[/ability]"
+        return f"{prefix}[ability]{name}[/ability] - {roundHalfUp(damage)} [{damageType}]{damageType.title()}[/{damageType}]"
 
     def _setPhaseForUnit(self, unit: CombatUnit):
         if unit.team == "player":

@@ -1,7 +1,7 @@
 from .station import Station
 from scripts.player_classes.classes import ASCENDANCIES, DESCRIPTIONS
 from scripts.styles import (
-    console, clearScreen, printHeader, printSeparator,
+    console, clearScreen, printHeader,
     pause, printWarning, printError, printSuccess, checkGlobalCommand
 )
 from scripts.events.bus import bus
@@ -18,8 +18,8 @@ class Shrine(Station):
 
     def _getUpgradeRequirements(self):
         return {
-            1: {"soul": 10, "ascended_essence": 10,
-                'description': 'Unlock the option to [gold1 bold]Ascend[/gold1 bold] at level 20.\nYou will be given multiple choices of [gold1]Ascendancies[/gold1] to pick from, and are allowed to switch at any point for free.'
+            1: {"soul": 10, "ascended_essence": 10, "gold": 500, "level": 20,
+                'description': 'Unlock the option to [gold1 bold]Ascend[/gold1 bold] at level 20.'
                 },
             2: {
                 'description': None

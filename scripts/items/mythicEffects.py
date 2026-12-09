@@ -17,13 +17,23 @@ ALL_DAMAGE_TYPES = ['physical', 'fire', 'cold', 'lightning', 'earth', 'dark', 'h
 def _resolveTargetEntity(target):
     return getattr(target, 'entity', target)
 
-# -- damage_type_double: locks the weapon's damage type and doubles damage of that type -- #
+# -- damage_type_convert: gain 50% of all damage as extra of the type, convert all damage to it,
+#    then deal 20% more of it. The order matters: gaining first means the bonus is worked out on
+#    the damage before conversion, and the 'more' is queued last so it multiplies the final type.
+#    Returned as a callable because the mythic onAttack dispatch only carries plain numbers;
+#    combat.py runs it on the live Hit -- #
 
-def _damageTypeDouble(entity, line, ability, damage, damageType, targets, combatManager):
+def _damageTypeConvertOnAttack(entity, line, damageDealt, damageType, targetUnit, combatManager, ability, crit):
     dtype = line.meta.get('damage_type')
     if not dtype:
         return None
-    return {'damageType': dtype, 'damage': damage * 2}
+
+    def editHit(hit):
+        hit.gainAsExtra('all', dtype, 0.5)
+        hit.convert('all', dtype, 1.0)
+        hit.more(1.2, 'Mythic Affix', [dtype])
+
+    return {'hitEdit': editHit}
 
 # -- damage_type_override: chance to switch to whichever type the target resists least -- #
 
@@ -178,7 +188,7 @@ for _affixId in ('weapon_double_physical', 'weapon_double_fire', 'weapon_double_
                  'weapon_double_lightning', 'weapon_double_earth', 'weapon_double_dark',
                  'weapon_double_holy', 'weapon_double_arcane', 'weapon_double_ethereal',
                  'weapon_double_psychic', 'weapon_double_chaos'):
-    BESPOKE_HANDLERS[_affixId] = {'onBeforeDamage': _damageTypeDouble}
+    BESPOKE_HANDLERS[_affixId] = {'onAttack': _damageTypeConvertOnAttack}
 
 BESPOKE_HANDLERS['voidstep'] = {'onBeforeDamage': _damageTypeOverride}
 BESPOKE_HANDLERS['exploit_weakness'] = {'onBeforeDamage': _damageTypeOverride}

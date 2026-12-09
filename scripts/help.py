@@ -19,7 +19,7 @@ HELP_TOPICS: List[Dict] = [
 
     [energy_shield]Energy Shield[/energy_shield] is an extra pool of "health" that absorbs damage before your real HP. Ignored entirely by Chaos damage.
 
-    [speed]Speed[/speed] determines turn order - higher Speed acts earlier.
+    [speed]Speed[/speed] decides how often you act - a unit with double the Speed acts twice as often. The Turn Order bar shows the next 10 turns, and each enemy's Intent shows what it will do before your next turn.
 
     [critical]Crit Chance[/critical] is your odds of landing a critical hit. [critical]Crit Multi[/critical] is how much extra damage that critical hit deals.
     """,
@@ -170,9 +170,9 @@ HELP_TOPICS: List[Dict] = [
         "id": "loot_modifiers",
         "category": ("Equipment & Items", "Loot Modifiers"),
         "title": "Loot Modifiers",
-        "aliases": ["item quantity", "item rarity", "enemy quantity", "loot"],
+        "aliases": ["item quantity", "item rarity", "enemy rarity", "loot"],
         "body": """
-    [loot]Item Quantity[/loot] increases how much loot drops. [loot]Item Rarity[/loot] skews dropped equipment toward higher rarities. [loot]Enemy Quantity[/loot] increases how many enemies you face at once - more enemies means a tougher fight, but more total loot.
+    [loot]Item Quantity[/loot] increases how much loot drops. [loot]Item Rarity[/loot] skews dropped equipment toward higher rarities. [loot]Enemy Rarity[/loot] skews the enemies you face toward higher rarities - tougher fights with more affixes, but more total loot.
     """,
     },
     {

@@ -3,21 +3,38 @@ from typing import Dict
 
 from ..styles import (
     console, clearScreen, printHeader, printSeparator, pause,
-    printWarning, printSuccess, printError, printInfo
+    printWarning, printSuccess, printError
 )
 from ..enemies.enemy import createEnemy, rollEncounterClasses, EnemyRarity
 from ..items.equipment import Equipment
 from ..items.bases import EQUIPMENT_SLOTS
 from ..items.equipmentFactory import EquipmentFactory
 from ..items.items import rollRarity, RESOURCES, ItemRarity
+from .loot import prepareShopPiece
 from .modifiers import applyEnemyModifiers
 from .bosses import createBossEncounter
 from ..events.bus import bus
 from ..events.events import Narration
 from scripts.input.inputProvider import ask
 
+SHOP_MIN_RARITY = ItemRarity.RARE
+SHOP_FEATURED_PRICE_MULTIPLIER = 1.75
+HUNTERS_MARK_HEALTH = 30 # % more health on the marked elite
+ECHO_EXTRA_ENEMIES = 1
+
+def rollDungeonEquipment(game, dungeonMap, rarityBonus: float = 0.0, minRarity: ItemRarity = None) -> Equipment:
+    """a piece of equipment at the dungeon's level, for rooms and events that hand one out directly"""
+    player = game.player
+    rarity = rollRarity(dungeonMap.level, dungeonMap.getRewardMultiplier() * (1 + rarityBonus))
+    if minRarity is not None and rarity < minRarity:
+        rarity = minRarity
+    if rarity == ItemRarity.BLANK:
+        return EquipmentFactory.createBlank(dungeonMap.level, 'any', player.className, player._name)
+    return EquipmentFactory.create(dungeonMap.level, 'any', rarity, player.className, player._name)
+
 def combatRoom(game, dungeonMap, currentFloor: int, effects: Dict, elite: bool = False):
     player = game.player
+    pool = game.lootPool
     clearScreen()
     printHeader("Elite Encounter" if elite else "Combat Encounter")
 
@@ -27,16 +44,36 @@ def combatRoom(game, dungeonMap, currentFloor: int, effects: Dict, elite: bool =
     quantityBonus = effects.get('item_quantity', 0) / 100
     enemyLevel = dungeonMap.level + int(effects.get('enemy_level', 0))
 
+    fightEffects = dict(effects) # lets events change this one fight without touching the dungeon's modifiers
+    rewardMultiplier = 1
+
+    if effects.get('echo_combats', 0) > 0:
+        effects['echo_combats'] -= 1
+        numEnemies += ECHO_EXTRA_ENEMIES
+        rewardMultiplier = 2
+        bus.emit(Narration("[magenta]The hall echoes: more enemies answer the call, and the spoils will be doubled.[/magenta]"))
+
+    if elite and effects.get('hunters_mark'):
+        effects['hunters_mark'] = False
+        fightEffects['enemy_health'] = fightEffects.get('enemy_health', 0) + HUNTERS_MARK_HEALTH
+        rewardMultiplier = 2
+        bus.emit(Narration("[bold red]The Hunter's Mark burns on this one: tougher, but the spoils will be doubled.[/bold red]"))
+
     enemies = []
     for enemyClass in rollEncounterClasses(numEnemies):
         enemy = createEnemy(enemyLevel, difficulty, rarityBonus, quantityBonus, player.className, player._name,
                              enemyClass=enemyClass, groupSize=numEnemies, playerLevel=player._level,
-                             forcedRarity=EnemyRarity.EPIC if elite else None)
-        applyEnemyModifiers(enemy, effects, currentFloor)
+                             forcedRarity=EnemyRarity.EPIC if elite else None,
+                             enemyRarityBonus=player._stats['Bonuses']['enemy_rarity'] / 100)
+        applyEnemyModifiers(enemy, fightEffects, currentFloor)
         enemy._health = enemy._maxHealth
         enemies.append(enemy)
 
-    game.startCombat(enemies, affectsOverworldProgression=False)
+    pool.rewardMultiplier = rewardMultiplier
+    try:
+        game.startCombat(enemies, affectsOverworldProgression=False)
+    finally:
+        pool.rewardMultiplier = 1
 
 def bossRoom(game, dungeonMap, currentFloor: int, effects: Dict):
     player = game.player
@@ -49,7 +86,8 @@ def bossRoom(game, dungeonMap, currentFloor: int, effects: Dict):
     enemyLevel = dungeonMap.level + int(effects.get('enemy_level', 0))
 
     enemies, template = createBossEncounter(enemyLevel, dungeonMap.tier, difficulty, rarityBonus, quantityBonus,
-                                             player.className, player._name, effects, currentFloor)
+                                             player.className, player._name, effects, currentFloor,
+                                             enemyRarityBonus=player._stats['Bonuses']['enemy_rarity'] / 100)
 
     bus.emit(Narration(f"[bold gold1]{template['name']}[/bold gold1]"))
     bus.emit(Narration(f"[dim]{template['title']}[/dim]"))
@@ -60,16 +98,12 @@ def bossRoom(game, dungeonMap, currentFloor: int, effects: Dict):
     game.startCombat(enemies, affectsOverworldProgression=False)
 
     for dropSpec in effects.get('guaranteed_drops', []):
-        minRarity = {'common': 1, 'uncommon': 2, 'rare': 3, 'epic': 4, 'legendary': 5}.get(dropSpec.get('minRarity', 'legendary'), 5)
+        minRarity = ItemRarity.numToRarity({'common': 1, 'uncommon': 2, 'rare': 3, 'epic': 4, 'legendary': 5}.get(dropSpec.get('minRarity', 'legendary'), 5))
         for _ in range(dropSpec.get('count', 1)):
-            rolledRarity = rollRarity(dungeonMap.level, dungeonMap.getRewardMultiplier())
-            if rolledRarity.num < minRarity:
-                rolledRarity = ItemRarity.numToRarity(minRarity)
-            equipment = EquipmentFactory.create(dungeonMap.level, 'any', rolledRarity, player.className, player._name)
+            equipment = rollDungeonEquipment(game, dungeonMap, minRarity=minRarity)
             bus.emit(Narration(f"\n[cyan bold]=== Guaranteed Drop ===[/cyan bold]"))
             console.print(equipment)
-            if not player.equip(equipment):
-                player.addEquipmentToStorage(equipment)
+            game.lootPool.addEquipment(equipment)
     if effects.get('guaranteed_drops'):
         pause()
 
@@ -90,23 +124,51 @@ def restRoom(game, dungeonMap, effects: Dict):
     player._stamina = player._maxStamina
     pause()
 
+def _rollShopRarity(level: int, rewardMultiplier: float) -> ItemRarity:
+    rarity = rollRarity(level, rewardMultiplier)
+    if rarity in (ItemRarity.MYTHIC, ItemRarity.BLANK): # a shop never sells anything a normal drop at this level couldn't beat
+        rarity = ItemRarity.LEGENDARY
+    if rarity < SHOP_MIN_RARITY:
+        rarity = SHOP_MIN_RARITY
+    return rarity
+
+def _buildShopStock(game, dungeonMap) -> list:
+    """3-4 pieces, rare or better, every affix slot filled and leaning towards higher tiers. At most one of them
+    (the featured piece) is also pushed a tier up on every affix and has its values rolled twice, with entropy at 0"""
+    player = game.player
+    tier = dungeonMap.tier
+    stock = []
+
+    for _ in range(random.randint(3, 4)):
+        rarity = _rollShopRarity(dungeonMap.level, dungeonMap.getRewardMultiplier())
+        equipment = EquipmentFactory.create(dungeonMap.level, random.choice(EQUIPMENT_SLOTS), rarity, player.className, player._name,
+                                            fillAffixes=True, tierBiasBonus=0.05 + 0.03 * tier)
+        stock.append({'equipment': equipment, 'featured': False})
+
+    if random.random() < 0.2 + 0.06 * tier: # tier 1: 26%, tier 5: 50%
+        featured = random.choice(stock)
+        featured['featured'] = True
+        prepareShopPiece(featured['equipment'])
+
+    for entry in stock:
+        price = entry['equipment'].value * random.uniform(4.5, 6.5)
+        entry['price'] = int(price * (SHOP_FEATURED_PRICE_MULTIPLIER if entry['featured'] else 1))
+    return stock
+
 def merchantRoom(game, dungeonMap):
     player = game.player
-    stock = []
-    for _ in range(random.randint(3, 4)):
-        itemRarity = rollRarity(dungeonMap.level, dungeonMap.getRewardMultiplier())
-        slot = random.choice(EQUIPMENT_SLOTS)
-        equipment = EquipmentFactory.create(dungeonMap.level, slot, itemRarity, player.className, player._name)
-        price = int(equipment.value * random.uniform(2.5, 3.5))
-        stock.append([equipment, price])
+    stock = _buildShopStock(game, dungeonMap)
 
     while stock:
         clearScreen()
         printHeader("Dungeon Merchant")
-        bus.emit(Narration(f"[gold1]Your Gold:[/gold1] {player._gold}"))
+        bus.emit(Narration(f"[gold1]Your Gold:[/gold1] {player._gold}  [dim](only your own gold can be spent here)[/dim]"))
+        bus.emit(Narration("[dim]Anything you buy leaves the dungeon with you, even if you retreat.[/dim]"))
         printSeparator()
-        for i, (equipment, price) in enumerate(stock, 1):
-            bus.emit(Narration(f"[dim]{i}.[/dim] {equipment.name} - [gold1]{price} Gold[/gold1]"))
+        for i, entry in enumerate(stock, 1):
+            equipment, price = entry['equipment'], entry['price']
+            star = "[bold gold1]* Featured[/bold gold1] " if entry['featured'] else ""
+            bus.emit(Narration(f"[dim]{i}.[/dim] {star}{equipment.name} - [gold1]{price} Gold[/gold1]"))
             console.print(equipment)
         bus.emit(Narration("[dim]0.[/dim] Leave"))
 
@@ -126,81 +188,35 @@ def merchantRoom(game, dungeonMap):
             pause()
             continue
 
-        equipment, price = stock[index]
+        equipment, price = stock[index]['equipment'], stock[index]['price']
         if player._gold < price:
             printWarning("Not enough gold!")
             pause()
             continue
 
         player._gold -= price
-        if not player.equip(equipment):
-            player.addEquipmentToStorage(equipment)
-        printSuccess(f"Purchased {equipment.name}!")
+        game.lootPool.addSecured(equipment)
+        printSuccess(f"Purchased {equipment.name}! It will leave the dungeon with you.")
         stock.pop(index)
         pause()
 
 def treasureRoom(game, dungeonMap, effects: Dict):
-    player = game.player
+    pool = game.lootPool
     clearScreen()
     printHeader("Treasure Room")
 
     rarityBonus = effects.get('item_rarity', 0) / 100
     quantityBonus = effects.get('item_quantity', 0) / 100
 
-    gold = round(random.randint(40, 90) * dungeonMap.getRewardMultiplier() * (1 + rarityBonus))
-    player.gainGold(gold)
+    pool.addGold(random.randint(40, 90) * dungeonMap.getRewardMultiplier() * (1 + rarityBonus))
 
     for _ in range(random.randint(2, 3)):
         resource = random.choice(list(RESOURCES.keys()))
-        amount = round(random.randint(4, 12) * dungeonMap.getRewardMultiplier() * (1 + quantityBonus))
-        player.addItem(resource, amount)
+        pool.addResource(resource, random.randint(4, 12) * dungeonMap.getRewardMultiplier() * (1 + quantityBonus))
 
     if random.random() < 0.6:
-        itemRarity = rollRarity(dungeonMap.level, dungeonMap.getRewardMultiplier() * (1 + rarityBonus))
-        equipment = EquipmentFactory.create(dungeonMap.level, 'any', itemRarity, player.className, player._name)
+        equipment = rollDungeonEquipment(game, dungeonMap, rarityBonus)
         console.print(equipment)
-        if not player.equip(equipment):
-            player.addEquipmentToStorage(equipment)
+        pool.addEquipment(equipment)
 
-    pause()
-
-def _eventShrine(game, dungeonMap, effects, currentFloor):
-    player = game.player
-    bus.emit(Narration("[magenta]A cracked shrine hums with leftover magic.[/magenta]"))
-    bus.emit(Narration("[dim]1.[/dim] Offer 10% of your current HP for a burst of gold and resources"))
-    bus.emit(Narration("[dim]2.[/dim] Leave it alone"))
-    choice = ask("\n[cyan]>[/cyan] ").strip()
-    if choice == '1':
-        cost = max(1, round(player._health * 0.1))
-        player._health -= cost
-        gold = random.randint(30, 80)
-        player.gainGold(gold)
-        printSuccess(f"You feel lighter - {cost} HP drained, {gold} gold gained.")
-    else:
-        printInfo("You leave the shrine undisturbed.")
-
-def _eventCache(game, dungeonMap, effects, currentFloor):
-    player = game.player
-    bus.emit(Narration("[cyan]A hidden cache, wedged behind a collapsed wall.[/cyan]"))
-    resource = random.choice(list(RESOURCES.keys()))
-    amount = random.randint(5, 15)
-    player.addItem(resource, amount)
-    printSuccess(f"Found {amount}x {resource.replace('_', ' ').title()}!")
-
-def _eventTrial(game, dungeonMap, effects, currentFloor):
-    bus.emit(Narration("[yellow]An old trial marker, etched with a challenge.[/yellow]"))
-    bus.emit(Narration("[dim]1.[/dim] Accept - a tougher fight, for better rewards"))
-    bus.emit(Narration("[dim]2.[/dim] Walk away"))
-    choice = ask("\n[cyan]>[/cyan] ").strip()
-    if choice == '1':
-        combatRoom(game, dungeonMap, currentFloor, effects, elite=True)
-    else:
-        printInfo("You walk away from the marker.")
-
-EVENTS = [_eventShrine, _eventCache, _eventTrial]
-
-def eventRoom(game, dungeonMap, currentFloor: int, effects: Dict):
-    clearScreen()
-    printHeader("???")
-    random.choice(EVENTS)(game, dungeonMap, effects, currentFloor)
     pause()

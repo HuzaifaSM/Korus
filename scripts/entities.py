@@ -18,7 +18,7 @@ from .styles import (
     formatRarity, createHealthBar, healthSections,
     formatEffectsDetailed, formatAbilityCost, pause
 )
-from .mathUtils import roundHalfUp
+from .mathUtils import roundHalfUp, splitAmount
 from .migrations import ENTITY
 from .events.bus import bus
 from .events.events import Narration, DamageTaken, ShieldAbsorbed, Healed
@@ -64,7 +64,7 @@ class ResistanceBlock(TypedDict):
 class BonusBlock(TypedDict):
     item_rarity: float
     item_quantity: float
-    enemy_quantity: float
+    enemy_rarity: float
     xp_gain: float
     gold_gain: float
     stun_avoidance: float
@@ -82,10 +82,10 @@ class BonusBlock(TypedDict):
     hp_regen: float
     stamina_regen: float
     added_damage: float
-    increased_damage: float
     increased_defenses: float
     increased_health: float
     added_health: float
+    increased_damage: float
     increased_physical_damage: float
     increased_fire_damage: float
     increased_cold_damage: float
@@ -97,6 +97,9 @@ class BonusBlock(TypedDict):
     increased_psychic_damage: float
     increased_ethereal_damage: float
     increased_chaos_damage: float
+    increased_elemental_damage: float
+    increased_divine_damage: float
+    increased_otherworld_damage: float
     health_on_hit: float
     health_on_kill: float
     stamina_on_hit: float
@@ -210,7 +213,8 @@ class Entity:
         }
         self._stats: Stats = _freeze(_rawStats)
         self._abilities: Dict[str, Ability | EnemyAbility] = {"Basic Attack": BasicAttack()}
-        self._inventory: Dict[str, int] = {}  # {item_name: quantity}
+        self._inventory: Dict[str, int] = {}
+        """resource inventory, {item_name: quantity}"""
         self._craftingInventory: Dict[str, int] = {}
         """{f'{category}_{runeType}': quantity}"""
         self._equipmentStorage: List[Equipment] = []
@@ -500,9 +504,11 @@ class Entity:
             return 0
         mixed = parts is not None and len(parts) > 1
         resistLines = []
+        partWeights = {damageType: 1.0} # what each damage type is worth once resisted, to split the final damage between them
         if mixed:
             partTotal = sum(parts.values())
             resisted = 0.0
+            partWeights = {}
             for partType, partAmount in parts.items():
                 if partType == 'true':
                     partResist = 0.0
@@ -511,7 +517,8 @@ class Entity:
                 else:
                     partResist = min(0.75, self._stats['Resistances'].get(partType, 0) / 100)
                 if partResist != 0:
-                    resistLines.append((partType, partResist))
+                    resistLines.append((partType, partResist, partAmount))
+                partWeights[partType] = partAmount * (1 - partResist)
                 resisted += partAmount * (1 - partResist)
             resistMod = 1 - resisted / partTotal # the whole hit's resistance, as one number
             stoneskinMod = combatUnit.getStoneskinModifier() * (1 - parts.get('true', 0) / partTotal) if combatUnit else 0
@@ -527,7 +534,7 @@ class Entity:
                 resistMod = 0
                 stoneskinMod = 0
             if resistMod != 0:
-                resistLines.append((damageType, resistMod))
+                resistLines.append((damageType, resistMod, None))
 
         preMitigation = damage
         damage = max(0, damage - self._stats['Bonuses']['damage_reduction'] * (1 + (self._stats['Bonuses']['increased_damage_reduction']) / 100))
@@ -541,8 +548,12 @@ class Entity:
             bus.emit(Narration(f"  [dim]- -{damageReductionValue} Damage from Damage Reduction[/dim]"))
         if lessDamageTaken != 0:
             bus.emit(Narration(f"  [dim]- {'-' if lessDamageTaken > 0 else '+'}{abs(round(lessDamageTaken))}% Damage from Less Damage Taken[/dim]"))
-        for resistType, resistValue in resistLines:
-            bus.emit(Narration(f"  [dim]- {'-' if resistValue > 0 else '+'}{round(abs(resistValue) * 100)}% Damage from {resistType.title()} Resistance[/dim]"))
+        for resistType, resistValue, resistedAmount in resistLines:
+            if resistedAmount is None: # a hit of one type
+                bus.emit(Narration(f"  [dim]- {'-' if resistValue > 0 else '+'}{round(abs(resistValue) * 100)}% Damage from {resistType.title()} Resistance[/dim]"))
+            else: # each part of a mixed hit meets its own resistance, so show what it did to that part
+                typeFormatted = f"[{resistType}]{resistType.title()}[/{resistType}]"
+                bus.emit(Narration(f"  [dim]- [/dim]{typeFormatted}[dim] {roundHalfUp(resistedAmount)} -> {roundHalfUp(resistedAmount * (1 - resistValue))} from {round(abs(resistValue) * 100)}% {'Resistance' if resistValue > 0 else 'Weakness'}[/dim]"))
         if stoneskinMod != 0:
             bus.emit(Narration(f"  [dim]- -{round(stoneskinMod  * 100)} Damage from Stoneskin Buff%[/dim]"))
 
@@ -562,7 +573,8 @@ class Entity:
             if not lethal and self._health <= 0:
                 self._health = 1
                 bus.emit(Narration(f"  [warning]Non-lethal damage dealt![/warning]"))
-            bus.emit(DamageTaken(self, trueDamage, damageType, damagePrevented, self._health, self._maxHealth))
+            takenParts = splitAmount(trueDamage, partWeights) if len(partWeights) > 1 else None
+            bus.emit(DamageTaken(self, trueDamage, damageType, damagePrevented, self._health, self._maxHealth, takenParts))
             if self._isDead and not self._tryEmergencyRevival():
                 self.death()
         elif damagePrevented > 0:
@@ -733,8 +745,8 @@ class Entity:
         else:
             self._craftingInventory[key] = quantity
         rune = getRuneObject(category, runeType)
-        runeName = rune.name if rune else runeType
         if doPrint:
+            runeName = rune.name if rune else runeType
             bus.emit(Narration(f'[success]  - Gained {quantity}x {runeName}[/success]'))
 
     def removeRune(self, category: str, runeType: str, quantity: int = 1) -> bool:
@@ -752,7 +764,7 @@ class Entity:
         if quantity > 0:
             self._inventory[itemName] = self._inventory.get(itemName, 0) + quantity
             if doPrint:
-                bus.emit(Narration(f"[success]  - Gained {quantity}x {itemName}[/success]"))
+                bus.emit(Narration(f"[success]  - Gained {quantity}x {itemName.replace('_', ' ').title()}[/success]"))
             bus.emit(ResourceGained(self, quantity))
 
     def removeItem(self, itemName: str, quantity: int = 1) -> bool:
@@ -1013,9 +1025,10 @@ class Entity:
                         elif defenseStat == 'energy_shield':
                             es += defenseAmount
 
-                armour += equipment.implicits.get('armour', 0)
-                evasion += equipment.implicits.get('evasion', 0)
-                es += equipment.implicits.get('energy_shield', 0)
+                effectiveImplicits = equipment.effectiveImplicits() # the item's own increases to its defence implicits count too
+                armour += effectiveImplicits.get('armour', 0)
+                evasion += effectiveImplicits.get('evasion', 0)
+                es += effectiveImplicits.get('energy_shield', 0)
 
                 secondary = secondaryDefences(equipment)
                 armour += secondary.get('armour', 0)

@@ -10,8 +10,9 @@ def _loadEquipmentBases() -> dict:
 
 EQUIPMENT_BASES = _loadEquipmentBases()
 
-ARMOUR_SLOTS = ['head', 'chest', 'legs', 'feet', 'offhand']
-EQUIPMENT_SLOTS = ['weapon', 'head', 'chest', 'legs', 'feet', 'ring', 'amulet', 'offhand', 'sigil']#
+ARMOUR_SLOTS = ('head', 'chest', 'legs', 'feet', 'offhand')
+JEWELLERY_SLOTS = ('ring', 'amulet')
+EQUIPMENT_SLOTS = ('weapon', 'head', 'chest', 'legs', 'feet', 'ring', 'amulet', 'offhand', 'sigil')
 EQUIPMENT_BASES_KEY = {'offhand': 'shield'} # equipment.slot -> equipmentBases.json top-level key
 
 RARITY_MULTIPLIERS = {

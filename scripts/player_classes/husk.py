@@ -1,9 +1,9 @@
 from .base import Player
 from ..mathUtils import roundHalfUp
 from ..modifiers import Lifetime
-from ..input.inputProvider import ask
-from ..styles import selectFromNumberedList, console
-from ..hit import Hit
+from ..styles import selectFromNumberedList, console, clearScreen, printHeader
+from ..hit import Hit, RESISTANCE_GROUPS
+import random
 import math
 
 HUSK_DESCRIPTIONS = {
@@ -18,9 +18,9 @@ HUSK_DESCRIPTIONS = {
     "Carapace": "[lore]Flesh yields. Shell does not. Harden beyond their limits, until nothing leaves a dent, and leave your spines in all that dare attack you.[/lore]"
         "- +1 Total Health Section. Temper no longer grants Damage Reduction. Temper has +100% Increased Effect.\n"
         "- Enemies take 0.5% Max Health Physical Damage upon hitting you per Temper you have, to a maximum of 5% Max Health Damage.\n"
-        "- Consuming Temper cannot heal into a different Health Section.\n"
-        "- When Temper would have healed into a different Health Section, gain the lost healing as Shield instead, and gain 1 Plated.\n"
-        "- Plated: Max 5 stacks, +10% Increased Damage, 2% Less Damage Taken, attacks apply 1 Barb to targets hit per Plated.\n"
+        "- Attacks gain 1% of Max Health as Added Physical Damage. Convert 20% of Physical Damage into a random Elemental Damage Type on each hit.\n"
+        "- Temper grants Shield equal to the amount of health healed, and grants 1 Plated.\n"
+        "- Plated: Max 5 stacks, +10% Increased Elemental Damage, 2% Less Damage Taken, attacks apply 1 Barb to targets hit per Plated.\n"
         "- Barb: Upon attacking, enemies take 1% Max Health Physical Damage per Barb, and lose 50% of their Barbs.\n"
         "[bold]Stat Changes:[/bold] +25 HP. +2 Damage. -0.1 Speed. +15% Physical Resistance.",
     "Ironhide": "[lore]Flesh and iron, blending into one, forever shifting. Swallow their blows, then their armour. What remains was never meant to bend.[/lore]"
@@ -33,25 +33,25 @@ HUSK_DESCRIPTIONS = {
         "   - If you are Steeled, all remaining enemies take Physical damage equal to 5% of your Armour Rating, and you gain 3% Less Armour Rating per enemy hit for the rest of combat.\n"
         "   - If you are Engorged, your attack is treated as a Critical Hit, and you steal 10% of the victim's Armour Rating for the rest of combat.\n"
         "   - If you are Melded, all remaining overkill damage is dealt to all remaining enemies as non-lethal Physical Damage, and you heal for 3% of the victim's Max Health.\n"
-        "[bold]Stat Changes:[/bold] +20 HP. -4 Damage. -0.1 Speed. 10% Increased Maximum Life. 5% Increased Armour. 25% Less Evasion.",
+        "[bold]Stat Changes:[/bold] +25 HP. -5 Damage. -0.1 Speed. 5% Increased Maximum Life. +50 Armour. 10% Less Evasion.",
     "Chrysalis": "[lore]Hold. Shift. Transform. Growth is not gentle, and neither are you. Nothing they do fazes you. Adapt, then move to the next.[/lore]" 
         "- Temper has a maximum of 20 stacks. At the start of your turn, gain 1 Temper per full Health Section you have, and gain buffs for the rest of the turn depending on which Health Section you currently are in:\n"
         "   - 1st Health Section (76-100% Health): Take 15% Less Damage from all attacks, regenerate 5% of your Max Health, and you gain Thorns equal to 2% of your highest Defensive stat for this turn.\n"
         "   - 2nd Health Section (51-75% Health): Gain 5% Lifesteal for this turn. Attacks have +2% Lifesteal per Temper consumed. The first hit you take deals 10% Less Damage.\n"
         "   - 3rd Health Section (26-50% Health): Gain added Physical Damage equal to 10% of your Base Damage +1% per Temper. Gain 3% Increased Physical Damage per Temper.\n"
         "   - 4th Health Section (1-25% Health): Gain +5% Crit Chance, 50% Increased Crit Multi. Upon dealing a Critical Hit, gain +6% Crit Multi per Temper.\n"
-        "- Whenever an enemy dies in combat, heal for 5% of their Max Health, this healing can bring you into a different Health Section.\n"
+        "- Whenever an enemy dies in combat, heal for 5% of their Max Health and regenerate 20% of your missing Stamina, the healing can bring you into a different Health Section.\n"
         "[bold]Stat Changes:[/bold] -25 Health. +8 Damage. +0.15 Speed. +5 Stamina Regeneration. +25% Crit Multi.",
     "Molt": "[lore]Cast it off. All of it. Every price you pay is another victory they'll never comprehend.[/lore]"
-        "- +6 Total Health Sections. You can lose up to 3 Health Sections per turn. You can heal past 1 Health Section in a single turn.\n"
+        "- +4 Total Health Sections. You can lose up to 3 Health Sections per turn. You can heal past 1 Health Section in a single turn.\n"
         "- For every missing Health Section, gain 8% Increased Damage, +0.5% Crit Chance, and +5% Crit Multi.\n"
         "- For every filled Health Section, gain 6% Increased Damage Reduction, 1% Max Health as Thorns, and 1% of Current Health as Added Physical Damage.\n"
-        "- Gain 1 Skin when losing a Health Section from enemy attacks, and 1 Skin when being critically hit.\n"
+        "- Gain 1 Skin when losing a Health Section from enemy attacks, and 2 Skin when being critically hit.\n"
         "- Skin: Max 12 Stacks. Per Skin: 4% Increased Damage Dealt, 2% Increased Damage Taken. At the start of your turn, you may choose to spend Skin for one of the following buffs:\n"
-        "   - Spend all Skin (Decay): Per Skin spent: Your next attack deals 15% Increased Physical damage, has +1% Lifesteal and +0.5% Execution Threshold. You cannot gain Skin for 2 turns.\n"
-        "   - Spend 4 Skin (Rend): Your next attack is a guaranteed critical hit with +25% Crit Multi and 20% Increased Crit Multi.\n"
+        "   - Spend all Skin (Decay): Per Skin spent: Your next attack deals 10% Increased Physical damage, has +1% Lifesteal and +0.5% Execution Threshold. You cannot gain Skin for 2 turns.\n"
+        "   - Spend 6 Skin (Rend): Your next attack is a guaranteed critical hit with +25% Crit Multi and 20% Increased Crit Multi.\n"
         "   - Spend 3 Skin (Regrow): Heal 1 Health Section.\n"
-        "   - Spend 2 Skin (Harden): Gain Shield Equal to 8% Max Health, and reflect 20% of damage prevented by your Shield.\n"
+    #"   - Spend 2 Skin (Harden): Gain Shield Equal to 8% Max Health, and reflect 20% of damage prevented by your Shield.\n"
         "- Temper has a maximum of 15 Stacks. You now only gain 1 Temper per missing Health Section when dropping down Health Sections. Temper also grants +0.4% Max Health Regeneration per stack.\n"
         "[bold]Stat Changes:[/bold] -30 HP. +6 Damage. +0.1 Speed. +5% Crit Chance, +30% Crit Multi.",
     "Exuviae": "[lore]Leave the corpse behind. Emerge from it whole. Watch them batter at dead skin, and gorge on them before they see their mistake.[/lore]"
@@ -65,10 +65,10 @@ HUSK_DESCRIPTIONS = {
 }
 
 SKIN_OPTIONS = [ # name, cost, description
-    ("Decay", None, "Spends all your Skin. Your next attack this turn deals 15% Increased Physical Damage, has +1% Lifesteal and +0.5% Execution Threshold per skin Spent. Prevents Skin gain for 2 turns."),
-    ("Rend", 4, "Your next attack this turn is a guaranteed critical hit with +25% Crit Multi and 20% Increased Crit Multi."),
+    ("Decay", None, "Spends all your Skin. Your next attack this turn deals 10% Increased Physical Damage, has +1% Lifesteal and +0.5% Execution Threshold per skin Spent. Prevents Skin gain for 2 turns."),
+    ("Rend", 6, "Your next attack this turn is a guaranteed critical hit with +25% Crit Multi and 20% Increased Crit Multi."),
     ("Regrow", 3, "Heal 1 Health Section (10% Max Health)."),
-    ("Harden", 2, "Gain Shield Equal to 8% Max Health. Until your next turn, reflect 20% of damage prevented by your Shield."),
+    #("Harden", 2, "Gain Shield Equal to 8% Max Health. Until your next turn, reflect 20% of damage prevented by your Shield."),
 ]
 
 class Husk(Player):
@@ -137,7 +137,23 @@ class Husk(Player):
         if self.plated >= 5:
             return
         self.plated += 1
+        self.modifiers.add('Carapace Plated', 'increased_elemental_damage', 10, lifetime=Lifetime.COMBAT)
         self.modifiers.add('Carapace Plated', 'less_damage_taken', 2, lifetime=Lifetime.COMBAT)
+
+    @property
+    def skin(self) -> int:
+        return self._skinStacks
+
+    @skin.setter
+    def skin(self, value: int):
+        """Skin's modifiers follow the number, so Skin can be spent by anything, including an ability's resource cost"""
+        self._skinStacks = max(0, min(self.maxSkin, int(value)))
+        if self._skinStacks:
+            self.modifiers.set('Molt Skin stacks', 'increased_damage', 4 * self._skinStacks, lifetime=Lifetime.COMBAT)
+            self.modifiers.set('Molt Skin stacks', 'increased_damage_taken', 2 * self._skinStacks, lifetime=Lifetime.COMBAT)
+        else:
+            self.modifiers.remove('Molt Skin stacks', 'increased_damage')
+            self.modifiers.remove('Molt Skin stacks', 'increased_damage_taken')
 
     def gainSkin(self):
         if self._ascendancy != 'Molt':
@@ -148,18 +164,11 @@ class Husk(Player):
             return
 
         self.skin += 1
-        self.modifiers.add('Molt Skin stacks', 'increased_damage', 4, lifetime=Lifetime.COMBAT)
-        self.modifiers.add('Molt Skin stacks', 'increased_damage_taken', 2, lifetime=Lifetime.COMBAT)
 
     def loseSkin(self, amount: int):
         if self._ascendancy != 'Molt':
             return
-        if self.skin == 0:
-            return
-
         self.skin -= amount
-        self.modifiers.add('Molt Skin stacks', 'increased_damage', -4  * amount, lifetime=Lifetime.COMBAT)
-        self.modifiers.add('Molt Skin stacks', 'increased_damage_taken', -2 * amount, lifetime=Lifetime.COMBAT)
 
     def spendSkin(self):
         if self._ascendancy != 'Molt':
@@ -167,10 +176,14 @@ class Husk(Player):
         if self.skin <= 0:
             return
 
+        clearScreen()
+        printHeader('Spend Skin')
+
         options = [s for s in SKIN_OPTIONS if s[1] is None or s[1] is not None and self.skin >= s[1]]
         if not options:
             return
 
+        console.print(f"You have {self.skin} Skin available.\n")
         def render(i, option):
             name, cost, text = option
             costText = f"{self.skin}" if cost is None else str(cost)
@@ -183,7 +196,7 @@ class Husk(Player):
         if cost is None:
             cost = self.skin
         if name == 'Decay':
-            self.modifiers.set('Molt Decay Buff', 'increased_physical_damage', 15 * self.skin, lifetime=Lifetime.TURN)
+            self.modifiers.set('Molt Decay Buff', 'increased_physical_damage', 10 * self.skin, lifetime=Lifetime.TURN)
             self.modifiers.set('Molt Decay Buff', 'lifesteal', self.skin, lifetime=Lifetime.TURN)
             self.modifiers.set('Molt Decay Buff', 'execute_threshold', self.skin / 2, lifetime=Lifetime.TURN)
             self.moltDecayTurns = 2
@@ -194,15 +207,13 @@ class Husk(Player):
         elif name == 'Regrow':
             heal = self._maxHealth / self.totalHealthSections
             self.heal(heal, reason='Molt Regrow', ignoreCeiling=True)
-        elif name == 'Harden':
-            shield = roundHalfUp(self._maxHealth * 0.08)
-            self._shield += shield
-            self.moltShieldReflect = True
+        # elif name == 'Harden':
+        #     shield = roundHalfUp(self._maxHealth * 0.08)
+        #     self._shield += shield
+        #     self.moltShieldReflect = True
 
         self.loseSkin(cost)
 
-    # Ironhide's states last until another one takes over, so their modifiers last the whole combat.
-    # Health Sections are not nudged here, _recalculateStats works them out from whichever state is active
     def gainSteeled(self):
         if self._ascendancy != 'Ironhide':
             return
@@ -255,6 +266,10 @@ class Husk(Player):
             after = self.calculateHealthSections()[0]
             if after < before:
                 self.sectionsHealedThisTurn += before - after
+        elif self._ascendancy == 'Carapace':
+            if reason and 'temper' in reason.lower():
+                self._shield += healed
+                self.gainPlated()
         return healed
 
     def _healCeiling(self):
@@ -267,11 +282,6 @@ class Husk(Player):
     def _healthFloor(self):
         deepest = self.sectionAtTurnStart + self.maxSectionsLostPerTurn
         return 0 if deepest > self.totalHealthSections else self.sectionBounds(deepest)[0]
-
-    def onHealClipped(self, lostAmount, reason = None):
-        if reason == 'Temper' and self._ascendancy == 'Carapace':
-            self._shield += lostAmount
-            self.gainPlated()
 
     def serialise(self):
         temp = super().serialise()
@@ -294,7 +304,6 @@ class Husk(Player):
 
     def _recalculateStats(self, doPrint = True, inCombat = False):
         if self._ascendancy == 'Ironhide':
-            # Steeled has one fewer Health Section, Engorged one more. Out of combat neither is active
             self.totalHealthSections = self.defaultHealthSections - self.steeled + self.engorged
 
         if inCombat:
@@ -326,6 +335,21 @@ class Husk(Player):
                 healPercent = int((healAmount / self._maxHealth) * 100)
                 self.gainTemper(healPercent // 3)
 
+    def _afterSectionsLost(self, before, after):
+        for missing in range(before[2] + 1, after[2] + 1): # one pass per lost section
+            self.sectionsLostThisTurn += 1
+            self.gainTemper(self.temperGainOnSectionLoss * missing)
+
+            if self._ascendancy == 'Molt':
+                self.gainSkin()
+
+    def spendHealthForAbility(self, amount):
+        """a health cost can neither kill a Husk nor take it through more Health Sections than it may lose in a turn"""
+        before = self.calculateHealthSections()
+        floor = max(1, self._healthFloor())
+        self._health = max(self._health - amount, min(floor, self._health))
+        self._afterSectionsLost(before, self.calculateHealthSections())
+
     def damage(self, damage, damageType = 'physical', combatUnit=None, *, lethal = True, attacker = None, parts = None):
         before = self.calculateHealthSections()
         healthBefore = self._health
@@ -335,12 +359,7 @@ class Husk(Player):
             return result
 
         after = self.calculateHealthSections()
-        for missing in range(before[2] + 1, after[2] + 1): # one pass per lost section
-            self.sectionsLostThisTurn += 1
-            self.gainTemper(self.temperGainOnSectionLoss * missing)
-
-            if self._ascendancy == 'Molt':
-                self.gainSkin()
+        self._afterSectionsLost(before, after)
 
         if self._ascendancy == 'Exuviae':
             if after[0] == self.totalHealthSections and not self.exuviaeHeal: # lowest health section
@@ -356,11 +375,11 @@ class Husk(Player):
 
         if self._ascendancy == 'Ironhide':
             if self.melded:
-                hit.scale(0.95)
+                hit.moreTaken(0.95, f"{self._name}'s Melded") # worded 'take 5% Less Damage'
 
         elif self._ascendancy == 'Chrysalis':
             if self.chrysalisState == 2 and not self.chrysalis2ndStateHitTaken:
-                hit.scale(0.9)
+                hit.moreTaken(0.9, f"{self._name}'s Chrysalis Second Health Section") # worded 'The first hit you take deals 10% Less Damage'
                 self.chrysalis2ndStateHitTaken = True
 
         elif self._ascendancy == 'Exuviae':
@@ -376,6 +395,7 @@ class Husk(Player):
     def onCriticallyHit(self, attacker, combatManager, critDamage, damageType):
         critDamage = super().onCriticallyHit(attacker, combatManager, critDamage, damageType)
         if self._ascendancy == 'Molt':
+            self.gainSkin()
             self.gainSkin()
 
         return critDamage
@@ -400,14 +420,51 @@ class Husk(Player):
 
         return critDamage
 
+    def onAbilityCast(self, ability, combatManager):
+        """the effects abilities have on the Husk itself, read once per use"""
+        fx = ability.effects.get('self', {})
+
+        temperFx = fx.get('gain_temper')
+        if temperFx:
+            _, full, missing = self.calculateHealthSections()
+            self.gainTemper(temperFx.get('amount', 0) + temperFx.get('per_missing_section', 0) * missing + temperFx.get('per_full_section', 0) * full)
+
+        if self._ascendancy == 'Carapace':
+            for _ in range(fx.get('gain_plated', {}).get('stacks', 0)):
+                self.gainPlated()
+            barbs = fx.get('apply_barbs_all', {}).get('amount', 0)
+            if barbs:
+                for enemy in combatManager.allAlive:
+                    enemy.applyBarbs(barbs)
+
+        elif self._ascendancy == 'Ironhide':
+            rider = fx.get('ironhide_rider')
+            if rider:
+                if self.steeled:
+                    self._shield += roundHalfUp(self._maxHealth * rider.get('steeled_shield', 0))
+                elif self.engorged:
+                    self.heal(self._maxHealth * rider.get('engorged_heal', 0), reason=ability.name)
+                elif self.melded:
+                    self.gainTemper(rider.get('melded_temper', 0))
+
+        elif self._ascendancy == 'Molt':
+            for _ in range(fx.get('gain_skin', {}).get('stacks', 0)):
+                self.gainSkin()
+
+        self._recalculateStats(False, True)
+
     def onAttack(self, hit, target, combatManager, ability, crit = False):
         super().onAttack(hit, target, combatManager, ability, crit)
         self.temperLifesteal = 0
 
+        armourDamage = ability.effects.get('self', {}).get('armour_as_damage', {}).get('percent', 0)
+        if armourDamage:
+            hit.add('physical', self.armour * armourDamage / 100)
+
         hit.damage += self.realTemperValue(2 * self.temper)
 
         if 'temper' in ability.resources.get('required', {}):
-            hit.scale(1.2)
+            hit.increase(0.2, "Spent Temper")
             temperSpent = ability.resources.get('required', {}).get('temper', 0)
 
             self.temperLifesteal = temperSpent // 2
@@ -418,7 +475,8 @@ class Husk(Player):
             self._recalculateStats(False, True)
 
         if self._ascendancy == 'Carapace':
-            hit.scale(1 + (0.1 * self.plated))
+            hit.add('physical', self._maxHealth * 0.01) # attacks gain 1% of Max Health as Added Physical Damage
+            hit.convert('physical', random.choice(RESISTANCE_GROUPS['elemental']), 0.2) # and 20% of Physical Damage becomes a random Elemental type
             target.entity.applyBarbs(self.plated)
 
         elif self._ascendancy == 'Ironhide':
@@ -442,12 +500,21 @@ class Husk(Player):
         return
 
     def onAfterAttack(self, hit, target, targetUnit, combatManager):
+        healPerHit = hit.ability.effects.get('self', {}).get('heal_per_target_hit', {}).get('percent', 0) if hit.ability else 0
+        if healPerHit:
+            self.heal(self._maxHealth * healPerHit, reason=hit.ability.name, ignoreCeiling=True)
+
         if self.temperLifesteal:
-            self.heal(hit.total * self.temperLifesteal / 100, reason='Temper',
-                      ignoreCeiling=self._ascendancy != 'Carapace')
+            self.heal(hit.total * self.temperLifesteal / 100, reason='Temper', ignoreCeiling=True)
 
     def onKill(self, entity = None, attackData = None, combatManager=None):
         super().onKill(entity, attackData, combatManager)
+
+        ability = attackData.get('ability') if attackData else None
+        killHeal = ability.effects.get('onKill', {}).get('heal', {}).get('percent', 0) if ability else 0
+        if killHeal:
+            self.heal(self._maxHealth * killHeal, reason=ability.name)
+
         if self._ascendancy == 'Ironhide':
             if self.steeled:
                 enemies = combatManager.allAlive
@@ -467,7 +534,9 @@ class Husk(Player):
 
         elif self._ascendancy == 'Chrysalis':
             heal = entity._maxHealth * 0.05
+            staminaHeal = roundHalfUp((self._maxStamina - self._stamina) * 0.2)
             self.heal(heal, reason='Chrysalis kill', ignoreCeiling=True)
+            self._stamina = min(self._maxStamina, self._stamina + staminaHeal)
 
         elif self._ascendancy == 'Exuviae':
             if self.exuviaeTurnSection == 3:
@@ -563,12 +632,12 @@ class Husk(Player):
             'temperEffect': 1.0,
         },
         'Ironhide': {
-            '_baseHealth': 20,
-            '_baseDamage': -4,
+            '_baseHealth': 25,
+            '_baseDamage': -5,
             '_baseSpeed': -0.1,
-            '_stats.Permanent.increased_health': 10,
-            '_stats.Permanent.increased_armour': 5,
-            '_stats.Permanent.increased_evasion': -25,
+            '_stats.Permanent.increased_health': 5,
+            '_stats.Permanent.added_armour': 50,
+            '_stats.Permanent.increased_evasion': -10,
             'temperGainOnSectionLoss': -1,
         },
         'Chrysalis': {
@@ -585,8 +654,8 @@ class Husk(Player):
             '_baseSpeed': 0.1,
             '_stats.Permanent.crit_chance': 0.05,
             '_stats.Permanent.crit_multi': 0.3,
-            'totalHealthSections': 6,
-            'defaultHealthSections': 6,
+            'totalHealthSections': 4,
+            'defaultHealthSections': 4,
             'maxSectionsLostPerTurn': 2,
             'maxTemper': 15,
             'temperGainOnSectionLoss': -2,

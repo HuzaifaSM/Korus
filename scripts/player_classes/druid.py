@@ -462,11 +462,11 @@ class Druid(Player): # balanced damage and speed, earth damage
             fx = ability.effects.get('beast_bonus' if self.form == 'beast' else 'human_bonus', {})
             dmgPct = fx.get('damage_percent', 0) / 100
             if dmgPct:
-                damageDealt = damageDealt * (1 + dmgPct)
-                self._logDamage(f"{ability.name} ({self.form.capitalize()} Form)", percent=dmgPct)
+                hit.increase(dmgPct, f"{ability.name} ({self.form.capitalize()} Form)")
             healPct = fx.get('heal_percent_of_damage', 0) / 100
             if healPct:
-                heal = damageDealt * healPct # Entity.heal rounds it
+                hit.damage = damageDealt
+                heal = hit.projectedTotal() * healPct # Entity.heal rounds it
                 self.heal(heal, reason=ability.name)
             verdanceGain = fx.get('gain_verdance', 0)
             if verdanceGain:
@@ -491,8 +491,7 @@ class Druid(Player): # balanced damage and speed, earth damage
                 stacksConsumed = self.ferocity
                 self.ferocity = 0
                 self._applyFerocityBonus()
-                damageDealt = damageDealt * (1 + (dmgPerStack * stacksConsumed))
-                self._logDamage(f"Skinwalker Ferocity ({stacksConsumed} Stacks)", percent=dmgPerStack * stacksConsumed)
+                hit.increase(dmgPerStack * stacksConsumed, f"Skinwalker Ferocity ({stacksConsumed} Stacks)")
                 bus.emit(Narration(f"[yellow]Skinwalker: {ability.name} consumes {stacksConsumed} Ferocity for +{int(dmgPerStack * stacksConsumed * 100)}% Damage.[/yellow]"))
 
             if self._ascendancy == 'Confluence' and 'consumes_verdance_for_damage' in ability.tags and self.verdance > 0:
@@ -510,8 +509,7 @@ class Druid(Player): # balanced damage and speed, earth damage
                 fx = ability.effects.get('self', {}).get('confluence_bonus', {})
                 confluencePct = fx.get('damage_percent', 0) / 100
                 if confluencePct:
-                    damageDealt = damageDealt * (1 + confluencePct)
-                    self._logDamage("Confluence Fused Nature", percent=confluencePct)
+                    hit.increase(confluencePct, "Confluence Fused Nature")
                     bus.emit(Narration(f"[gold1]Confluence: {ability.name} draws on your fused nature for +{int(confluencePct * 100)}% Damage![/gold1]"))
 
             if self._ascendancy == 'Wellspring' and 'consumes_beast_damage_pool' in ability.tags and self.wellspringBeastDamage > 0:
@@ -545,13 +543,9 @@ class Druid(Player): # balanced damage and speed, earth damage
         ]
         if self._ascendancy == 'Confluence' and self.confluenceActive:
             earthBonuses.append(("Confluence", 50))
-        totalEarthBonus = sum(amount for _, amount in earthBonuses)
-        if damageType == 'earth' and totalEarthBonus > 0:
-            damageDealt = damageDealt * (1 + (totalEarthBonus / 100))
-            # bonuses are additive with each other, so each is logged as its own share of the combined multiplier
-            for reason, amount in earthBonuses:
-                if amount > 0:
-                    self._logDamage(reason, percent=amount / 100)
+        for reason, amount in earthBonuses: # increased earth damage, added together with every other increase when the hit is finished
+            if amount > 0:
+                hit.increase(amount / 100, reason, ('earth',))
 
         if self._ascendancy == 'Wellspring' and self.form == 'beast' and self.wellspringBeastDamage > 0:
             damageDealt += self.wellspringBeastDamage
@@ -578,9 +572,7 @@ class Druid(Player): # balanced damage and speed, earth damage
                 self.loam = min(self.maxLoam, self.loam + max(1, int(damageTaken // 15))) # loam stays a whole number
 
         if self._ascendancy == 'Confluence' and self.confluenceActive:
-            damageTaken = damageTaken * 1.15
-            if attacker:
-                attacker._logDamage("Confluence Vulnerability", percent=0.15)
+            hit.increaseTaken(0.15, "Confluence Vulnerability")
 
         hit.damage = damageTaken
         hit.retype(damageType)

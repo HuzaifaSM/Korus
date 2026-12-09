@@ -35,7 +35,9 @@ def test_combat_values_come_back_when_combat_is_reset(name, cls):
     player = cls("State")
     sentinel = object()
     for attribute in cls.COMBAT_VALUES:
-        setattr(player, attribute, sentinel)
+        current = getattr(player, attribute)
+        # a number stays a number: Skin is a property that works with numbers
+        setattr(player, attribute, 1 if isinstance(current, int) and not isinstance(current, bool) else sentinel)
     player._resetCombat()
     for attribute, value in cls.COMBAT_VALUES.items():
         assert getattr(player, attribute) == _expected(player, value), f"{name}.{attribute} was not reset by onCombatEnd"

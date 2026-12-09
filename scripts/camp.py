@@ -11,7 +11,7 @@ from .campAreas.market import Market
 from .campAreas.questBoard import QuestBoard
 from .campAreas.shrine import Shrine
 from .campAreas.accountStash import AccountStash
-from scripts.input.inputProvider import ask
+from .input.inputProvider import ask
 
 class Camp:
     """Collection of all camp buildings in one place:
@@ -99,6 +99,9 @@ class Camp:
         self.questBoard.completedMilestones = questBoard.get('completedMilestones', [])
         self.questBoard.credits = questBoard.get('credits', 0)
         self.questBoard.activeBounties = questBoard.get('activeBounties', [])
+        self.questBoard.offeredBounties = questBoard.get('offeredBounties', [])
+        lastBountyRefresh = questBoard.get('lastBountyRefresh')
+        self.questBoard.lastBountyRefresh = datetime.datetime.fromisoformat(lastBountyRefresh) if lastBountyRefresh else None
 
         shrine = data.get('shrine', {})
         self.shrine.name = shrine.get('name', 'Shrine')

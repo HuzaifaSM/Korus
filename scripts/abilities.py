@@ -393,7 +393,7 @@ class Effects:
     def createChill(stacks: int = 1, turns: int = 2, amount: float = 0.2) -> List[StatusEffect]:
         return [StatusEffect("chill", "debuff", turns=turns, amount=amount)
                 for _ in range(stacks)]
-    
+
     @staticmethod
     def createSlow(turns: int = 2, amount: float = 0.2) -> StatusEffect:
         return StatusEffect("slow", "debuff", turns=turns, amount=amount)

@@ -25,6 +25,9 @@ class CombatLogRecorder:
             except MarkupError:
                 return e.text
         if isinstance(e, DamageTaken):
+            if e.parts:
+                partsText = " + ".join(f"{amount} {damageType.title()}" for damageType, amount in sorted(e.parts.items(), key=lambda item: -item[1]))
+                return f"- {e.target._name} took {e.amount} damage ({partsText}). ({e.shieldPrevented} damage prevented with shield) | HP remaining: {e.healthRemaining} / {e.maxHealth}"
             return f"- {e.target._name} took {e.amount} {e.damageType.title()} damage. ({e.shieldPrevented} damage prevented with shield) | HP remaining: {e.healthRemaining} / {e.maxHealth}"
         if isinstance(e, ShieldAbsorbed):
             return f"- {e.target._name}'s shield fully absorbed the hit! ({e.shieldPrevented} damage prevented with shield) | HP remaining: {e.healthRemaining} / {e.maxHealth}"

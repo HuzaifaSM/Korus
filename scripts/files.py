@@ -262,23 +262,23 @@ def displayExistingSaves(accountId: str = None) -> list:
 
     return saves
 
-def save(game, saveNum: int = 0, accountId: str = None):
+def save(game, saveNum: int = 0, accountId: str = None, quickSave: bool = False):
     try:
         saveNum = int(saveNum)
     except ValueError:
         printError(f"Invalid save number: {saveNum}")
         pause()
         return
-    
+
     if saveNum < 0:
         printError(f"Invalid save number: {saveNum}")
         pause()
         return
-    
+
     savePath = _saveFilePath(saveNum, accountId)
 
-    # if save already exists, show detail and confirm overwrite
-    if exists(savePath):
+    # if save already exists and not quickSave, show detail and confirm overwrite
+    if exists(savePath) and not quickSave:
         tmpJson = _tempJsonPath(saveNum, accountId)
         if _decodeKorus(savePath, tmpJson):
             try:

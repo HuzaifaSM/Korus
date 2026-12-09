@@ -2,54 +2,84 @@ NOTES:
   - to build rust .exe files from Korus/ root:
   cargo build --manifest-path native/<folder>/Cargo.toml --release
 
-UNDECIDED IDEAS:
-  - allow for entities to act multiple times in a single turn based on speed
-    > or have a longer turn order in the background which decides how fast each entity acts in combat, based on exact speed rather than initiative system?
-    > e.g. entity 1 has 1 speed, entity 2 has 1.2 speed, 0.2 speed carries over and every 5th turn entity 2 gets a second turn
-
 BUGS:
 
 NEW AFFIXES:
-  > enemy rarity
-    - remove enemy quantity and replace with enemy rarity
-  > multiple implicit system, already exists but mainly for armour/shields
-    - e.g. hybrid defenses. armour/evasion at 50% of pure-base equivalent, ES at 40%
-  > hybrid mod system
-    - e.g. "increased armour and evasion", needs both 'armour' and 'evasion' tags and needs 'armour' and 'evasion' present in defenseTypes to work
 
 OTHER STUFF:
+  - marauder needs a rework due to changed speed system
   - add descriptions to soulbound affixes, because some do not explain what they do based on the name alone
   - playtime per save file
   - tqdm library (need to pip install) - used for progress bars, might be nice to have a progress bar on launch if there's any way to display which files are being loaded or whatever is happening before the game starts running
   - gc library (garbage collector) for performance, check if it would be useful
 
-NEW CLASS IDEA:
-  - <name (new mutant?)>: "your healthbar is split into 4 equal sections. a single hit cannot remove more than a single section of health. you cannot heal into a different section of heal (e.g. below 25%, can't heal back above 25%)
-    > then mechanics based on healthbar sections. each healthbar section is 25% of max HP
-    > ascendancies could change number of sections, add interactions based on section count, etc.
-    > could name each healthbar section, saying 'whilst in <x> healthbar, gain <y> buffs every turn"
-
 CURRENTLY WORKING ON: (main order of implementation)
-  - dungeons
-    > better modifiers + more modifiers
-      > dungeons.json basically needs to be remade
-      > new affix types such as "every floor enemies gain [x]" [x] = stats or items or anything
-      > create a new dict attribute in dungeons to keep track of dungeon stat changes, split between enemy and player
-    > chance for inbetween wave events (more roguelike elements)
-    > should predefine entire encounter list, then iterate through it
-    > dungeons should be able to drop from level 10+
-      - at low levels, should feel like 'a quick challenge' - still difficult but doable, without needing bosses at the end
+  - BOSSES
 
-  - ascendancy levels
+  - ZONES
+    > start with just 1-2, make sure they work, then expand for all levels
+    > in total, a minimum of a zone every 10 levels, with at least 1 side zone every 3 main zones
+
+  - XP change:
+    > xp curve which alters xp gains based on level diff between player and enemy (only really has an effect once zones exist)
+    > linear fall-off for first x levels, afterwards exponential decay for next y levels
+    > makes higher levels a real grind
+
+  - ability upgrades:
+    > more abilities per class and ascendancy
+      - ideally: +4 skills per base class, +2 skills per ascendancy
+    > skillbar:
+      - max 5 abilities on skillbar at a time, but all earned skills say learned and can be swapped out in player menu
+    > global abilities:
+      - general utility abilities that all classes can access and learn
+
+  - ascendancy shrine upgrade:
+    > each level grants +5% increased xp gain
+    > level 2: allows respeccing ascendancy (with a cost), unlocks the 'Skill Shop'
+      - skill shop: allows learning of global abilities through resource costs, or skills are a new loot found from enemies, and the 'skill shop' is actually a 'skill inventory' where you go to unlock the skills
+    > level 3 (lvl 35 req): grants 2 ascendancy skill points for ascendancy levels
+    > level 4 (lvl 50 req): grants 2 more ascendancy skill points, +1 skill slot on skillbar (increasing to 6 total)
+    > level 5 (level 65 req): 
+    > ascendancy levels
+
+  - quest bounty upgrade:
+    > actually interesting and engaging quests, very few that can be completed for free i.e. without actually thinking about them
 
 - ASCENDANCY LEVELS:
-  > every 20 levels, continue to gain an ascendancy point, which can be used to unlock a buff, mechanic or other boon
-  > more than 4 upgrades, but ascendancy points capped at 4 (gain 1 at 40/60/80/100)
+  > more than 4 upgrades, preferably 6-10, but ascendancy points capped at 4 (gained through ascendancy shrine upgrades)
     - e.g. Warlord buff could be: "Gain Fury stacks on attack if you have more than 40 (previously 50) Rage. Gain 5% Damage Reduction"
       > essentially, only upgrades and buffs, similar to PoE ascendancy system (unlock ascendancy then gain extra things to add to it)
-    - minimum of 6, up to 8, choices of uprades, with at least 2 upgrades needing a prerequisite to unlock
+    - some upgrades require a different upgrade as a prerequisite
+    - all upgrades have a small 'general' buff and then a unique addition on top
+      > e.g. Warlord buff becomes: "10% Increased Fire Damage. Gain Fury on attack if you have more than 40 Rage (previously 50). Fury also grants 0.6% Less Damage taken."
 
-- more assets, properly ths time: soundtracks, art, etc:
+- ZONES:
+  - connected through a map/grid system, progressing non-linearly but with a main route through
+  - all zones have an area level, with their own hidden constant that multiplies overall areaLevel to increase the area level, useful at later levels
+  - all zones have a 'boss' which must be killed before the next zone can be unlocked
+    > all zone bosses have a fixed loot pool with interesting/unique/set items that have low chances to drop, giving reasons to farm a boss
+      - e.g. specific runes they drop that are rare at the levels of the boss, specific skill tomes, Tablets (see side zone bosses)
+    > killing a boss grants the zone a buff which makes all enemies more likely to drop runes similar to what the boss dropped
+  - side zones connected to main zones
+    > higher zone level compared to main zone they're connected to
+    > unique modifiers, similar to dungeons, creating much harder enemies
+    > meant to be more challenging and specific than the main route
+    > bosses have more specific drops, new specific crafting resources or items. called 'Tablets': very specific crafting items, separate to Runes.
+      - e.g. 'increases the tier of an evasion affix', 'adds an offensive chaos affix to the selected weapon', 'changes an elemental affix to a similar divine affix'
+      - nothing necessarily 'overpowered' but useful and niche-ish
+  - all zones have a unique pool of enemy abilities to show a zone's theme
+  - all enemies need visible modifiers and affixes rather than being hidden
+
+- BOSSES:
+  > all bosses have unique mechanics, attack patterns, etc.
+  > all bosses are labelled as 'boss' rarity
+  > bosses cannot naturally roll affixes unless specific modifiers allow it
+  > re-introduce unique items
+   - all bosses have a set pool of unique items that link to their mechanics, possibly altered by any affixes they have
+   - boss uniques cannot have runes used on them, other than mastery and value randomiser runes
+  > all bosses have a set pool of skill tomes based on their own abilities
+
+- more assets, properly this time: soundtracks, art, etc:
   > sprites, symbols, item icons, extra effort: top tier/soulbound/mythic/destabilised affix bonus visuals per item
 
 - EXPANSION IDEAS
@@ -94,6 +124,20 @@ CURRENTLY WORKING ON: (main order of implementation)
       -> new abilities?
       - could try to challenge programming-side of development by trying to make new things
         - e.g. real-time mechanics, other such things
+
+  > pinnacle content
+    - endgame dungeons, much longer, harder, need genuine preparation
+    - maps with item level 50+ allow runes to be used on them
+      > regular crafting runes only alter modifiers on a map
+      > map-specific runes, different names/types to indicate uses, e.g. 'Chisel', 'Stencil', 'Etching', 'Marker', 'Compass'
+        - chisels are the standard ones, interacting with basic modifiers
+        - stencils add more standout modifiers with greater changes to loot, allowing for more specific loot types as well e.g. '+x% chance for runes to be growth runes'
+        - etchings add guaranteed encounters and interact with dungeon floor number/layouts
+        - markers add unique rooms, can be used to completely reroll layouts, edit number of floors/rooms, and all changes directly increase boss modifiers and drops
+        - compasses are one-per-map-item, massively altering items, essentially converting maps into a one-time-experience unique map, similar to soulbound/mythic affixes for maps, completely changing all parts of a map. original map is essentially sacrificed
+    - hand-crafted pinnacle bosses. long, drawn out fights with stages and mechanics
+      > real unique items, per-boss-only affixes that can never be rolled anywhere else
+        - these don't allow for runes to be used on them other than perfect value runes
 
   > occasional unique zones + dungeons with significantly harder modifiers but equally greater rewards
 

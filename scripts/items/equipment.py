@@ -112,8 +112,19 @@ class AffixSlot:
 # One effect is that a chaos or fusion rune can't re-roll the stat family it just removed. True makes them follow slot changes immediately
 LIVE_SLOT_STATS = False
 
-def _formatImplicitLine(stat: str, value) -> str:
-    return f"    |-> [cyan]{STATS.formatValue(stat, value)} {STATS.name(stat)}[/cyan]"
+DEFENCE_IMPLICITS = ('armour', 'evasion', 'energy_shield')
+
+def _tidyNumber(value: float):
+    """whole numbers lose their decimal point, everything else is kept to 2 places"""
+    value = round(value, 2)
+    return int(value) if value == int(value) else value
+
+def _formatImplicitLine(stat: str, value, base=None) -> str:
+    """the implicit as it stands after the item's affixes. base is the implicit as rolled, shown only when the affixes changed it"""
+    line = f"    |-> [cyan]{STATS.formatValue(stat, _tidyNumber(value))} {STATS.name(stat)}[/cyan]"
+    if base is not None and _tidyNumber(base) != _tidyNumber(value):
+        line += f" [dim](Base: {_tidyNumber(base)})[/dim]"
+    return line
 
 class Equipment(Item):
     def __init__(self, slot: str, rarity: ItemRarity = ItemRarity.COMMON,
@@ -267,6 +278,10 @@ class Equipment(Item):
         if self.numPreserved >= self.maxPreservations:
             return False
         return True
+
+    @property
+    def durabilityPercent(self) -> float:
+        return self.durability / self.maxDurability
 
     def serialise(self):
         temp = EQUIPMENT.stamp(super().serialise())
@@ -514,9 +529,10 @@ class Equipment(Item):
                 typeStr = f" | [cyan]Damage Type:[/cyan] [{dType}]{dType.title()}[/{dType}]"
             damageString = f"\n[cyan]Damage:[/cyan] {self.damage} (Base: {self.baseDamage}){typeStr}"
         implicitString = ""
-        if self.implicits:
+        shownImplicits = self.shownImplicits()
+        if shownImplicits:
             implicitLines = "\n".join(
-                _formatImplicitLine(stat, value) for stat, value in self.implicits.items()
+                _formatImplicitLine(stat, value, self.implicits[stat]) for stat, value in shownImplicits.items()
             )
             implicitString = f"\n[bold dim] === IMPLICITS ===[/bold dim]\n{implicitLines}"
         mythicAffixString = ""
@@ -540,7 +556,13 @@ class Equipment(Item):
         if self.parallel:
             parStr = " [misty_rose3 bold underline]Parallel Item[/misty_rose3 bold underline] | "
         masteryString = f" | [gold1]Mastery:[/gold1] {self.mastery}%"
-        return f"{destabilisedString}{parStr}{self.name} | [bold]Durability:[/bold] {self.durability} / {self.maxDurability}{masteryString}{entropyString}{damageString}{defenseString}{implicitString}{mythicAffixString}\n{stat_string}{corruptedString}"
+        slotStr = f' | [dim]{self.slot.title()}'
+        if self.slot == 'weapon':
+            if self.twoHanded:
+                slotStr += ' (Two-Handed)'
+            else:
+                slotStr += ' (One-Handed)'
+        return f"{destabilisedString}{parStr}{self.name}{slotStr}\n[bold]Durability:[/bold] {self.durability} / {self.maxDurability}{masteryString}{entropyString}{damageString}{defenseString}{implicitString}{mythicAffixString}\n{stat_string}{corruptedString}"
 
     def calculateMaxDurability(self):
         if hasattr(self, 'maxDurability') and hasattr(self, 'durability'):
@@ -880,10 +902,9 @@ class Equipment(Item):
             if self.damageType:
                 damage = f"{typePrefixes[self.damageType]} "
         
-        rarity = self.rarity.value.title()
-        slot = f" {self.baseTypeName}" if getattr(self, 'baseTypeName', None) else f" {self.slot.title()}"
+        slot = f"{self.baseTypeName}" if getattr(self, 'baseTypeName', None) else f" {self.slot.title()}"
 
-        name = f"[{self.rarity.value}]{prefix}{damage}{rarity}{slot}{suffix}[/{self.rarity.value}]"
+        name = f"[{self.rarity.value}]{prefix}{damage}{slot}{suffix}[/{self.rarity.value}]"
         self.name = name
 
     def compareTo(self, other: Optional['Equipment']) -> str:
@@ -902,10 +923,12 @@ class Equipment(Item):
         comparison = ""
         comparison += f"\n [cyan bold]Current:[/cyan bold] {other.name}\n"
         comparison += f"\n [gold1 bold]New:[/gold1 bold] {self.name}\n"
-        comparison += "\n[bold yellow3]Changes:[/bold yellow3]" if self.slot not in ['ring', 'amulet'] else ""
+        comparison += "\n[bold yellow3]Changes:[/bold yellow3]"
         # compare each stat
         oldStats = other.stats.copy()
+        oldImp = other.shownImplicits()
         newStats = self.stats.copy()
+        newImp = self.shownImplicits()
 
         if self.slot in ARMOUR_SLOTS:
             newDef = self.defenseValue
@@ -919,21 +942,14 @@ class Equipment(Item):
                 oType = other.defenseType.replace('_', ' ').title()
                 comparison += f"\n[success] [+] {self.defenseValue} {nType}[/success] | [error] [-] {other.defenseValue} {oType}[/error]"
 
-        if self.slot == 'weapon':
-            newDtype = self.damageType
-            oldDtype = other.damageType
+        elif self.slot == 'weapon':
             change, symbol, colour = diff(self.damage, other.damage)
-            if newDtype != oldDtype:
-                comparison += f"\n[{colour}] {symbol} {change} Damage[/{colour}]"
-                if newDtype is not None and oldDtype is not None:
-                    comparison += f"\n[success] [+] Damage Type: {newDtype}[/success] | [error] [-] Damage Type: {oldDtype}[/error]"
-                elif newDtype is None and oldDtype is not None:
-                    comparison += f"\n[error] [-] Damage Type: {oldDtype}[/error]"
-                elif newDtype is not None and oldDtype is None:
-                    comparison += f"\n[success] [+] Damage Type: {newDtype}[/success]"
+            comparison += f"\n[{colour}] {symbol} {change} Damage[/{colour}]"
 
         newStats = [a for a in newStats if a.stat not in ['damage', 'armour', 'energy_shield', 'evasion']]
+        newImp = {i: v for i, v in newImp.items() if i not in [['damage', 'armour', 'energy_shield', 'evasion']]}
         oldStats = [a for a in oldStats if a.stat not in ['damage', 'armour', 'energy_shield', 'evasion']]
+        oldImp = {i: v for i, v in oldImp.items() if i not in [['damage', 'armour', 'energy_shield', 'evasion']]}
 
         if len(newStats) > 0:
             comparison += "\n[bold green3 underline]Gains:[/bold green3 underline]"
@@ -943,6 +959,14 @@ class Equipment(Item):
                         }
             for k, v in newStats.items(): # k = stat, v = value
                 comparison += f"\n[success] [+] {v} {k}[/success]"
+        if len(newImp) > 0:
+            comparison += "\n[bold green3 underline]Implicits:[/bold green3 underline]"
+            newImps = {i.replace('_', ' ').title(): v for i, v in newImp.items()
+                        if not ((self.slot == 'weapon' and i == 'damage')
+                        or (self.slot in ARMOUR_SLOTS and i in ['armour', 'evasion', 'energy_shield']))
+                        }
+            for k, v in newImps.items(): # k = implicit, v = value
+                comparison += f"\n[success] [+] {v} {k}[/success]"
         bus.emit(Narration(""))
         if len(oldStats) > 0:
             comparison += "\n[bold red3 underline]Losses:[/bold red3 underline]"
@@ -951,6 +975,14 @@ class Equipment(Item):
                         or (self.slot in ARMOUR_SLOTS and a.stat in ['armour', 'evasion', 'energy_shield'] and not a.isGlobal))
                         }
             for k, v in oldStats.items():
+                comparison += f"\n[error] [-] {v} {k}[/error]"
+        if len(oldImp) > 0:
+            comparison += "\n[bold red3 underline]Implicits:[/bold red3 underline]"
+            oldImps = {i.replace('_', ' ').title(): v for i, v in oldImp.items()
+                        if not ((self.slot == 'weapon' and i == 'damage')
+                        or (self.slot in ARMOUR_SLOTS and i in ['armour', 'evasion', 'energy_shield']))
+                        }
+            for k, v in oldImps.items():
                 comparison += f"\n[error] [-] {v} {k}[/error]"
 
         return comparison
@@ -987,6 +1019,29 @@ class Equipment(Item):
             totalBonus += self._mythicScalingBonus(stat)
 
         return totalBonus, totalIncrease, globalIncrease
+
+    def effectiveImplicits(self) -> Dict[str, float]:
+        """Every implicit as it stands once this item's own affixes are counted: flat additions to the stat are added in, then increases are applied,
+        the same way the stat reaches the player. The rolled values stay in self.implicits, this is for display and for defences"""
+        effective: Dict[str, float] = {}
+        for stat, base in self.implicits.items():
+            if stat in DEFENCE_IMPLICITS: # flat armour/evasion/energy shield belongs to the base defence, so only increases count here
+                increase = sum(a.value / 100 for a in self.stats if a.isPercent and not a.isGlobal and stat in expandAffixStat(a.stat))
+                effective[stat] = base * (1 + increase)
+            else:
+                flat, increase, _ = self.getStatBonuses(stat)
+                effective[stat] = flat * (1 + increase)
+        return effective
+
+    def shownImplicits(self) -> Dict[str, float]:
+        """effectiveImplicits without the ones another line already covers: a weapon's damage implicit is folded into its Damage"""
+        shown = {}
+        for stat, value in self.effectiveImplicits().items():
+            if self.slot == 'weapon' and stat == 'damage':
+                continue
+            wholeStat = float(self.implicits[stat]).is_integer() and stat not in ('crit_chance', 'crit_multi') # the player's stats from these are whole numbers too
+            shown[stat] = round(value) if wholeStat else value
+        return shown
 
     def getDamageType(self) -> str | bool:
         return self.damageType

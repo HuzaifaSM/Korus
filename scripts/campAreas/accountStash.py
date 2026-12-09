@@ -20,7 +20,7 @@ class AccountStash(Station):
 
     def _getUpgradeRequirements(self):
         return {
-            1: {"wood": 25, "stone": 25, "brick": 25, "metal": 25, "leather": 25, "cloth": 25, "paper": 25, "nail": 25, "soul": 50, "ascended_essence": 50,
+            1: {"wood": 25, "stone": 25, "brick": 25, "metal": 25, "leather": 25, "cloth": 25, "paper": 25, "nail": 25, "soul": 50, "ascended_essence": 50, "gold": 5000, "level": 30,
                 "description": "Unlocks the Account Stash. This is a shared equipment storage linked to your account, able to store infinite amounts of items useable on all characters linked to your account.\nYou can only withdraw equipment at or below your own level.\nYou must be level 30 to interact with the Account Stash."
             }
         }
@@ -38,6 +38,9 @@ class AccountStash(Station):
     def mainMenu(self):
         if self.level < 1:
             printWarning("Account Stash Level 1 Required.")
+            ans = console.input('\n[green bold]Unlock Account Stash? (y/n):[/green bold]\n[cyan]> [/cyan]').strip().lower()
+            if ans == 'y':
+                self.upgrade()
             pause()
             return
         if self.player._level < self.MIN_PLAYER_LEVEL_TO_ACCESS:
